@@ -70,7 +70,8 @@ internal sealed class OnlineWindow : Window
         var frame=session.Frame;
         table.InputEnabled=renderFailure==null && session.Connected && !busy && frame is {Started:true,Closed:false,Fault:null} && !frame.View.Ended && frame.Actions.Count>0;
         if(frame==null)return;
-        if(frame.Revision!=revision) {revision=frame.Revision;table.Show(TableScene.From(session.Projection.View(),module.Resources));}
+        var changed=frame.Revision!=revision;
+        if(changed) {revision=frame.Revision;table.Show(TableScene.From(session.Projection.View(),module.Resources));}
         var v=frame.View;
         status.Text=$"身份 {v.Seat} · 当前 {v.CurrentSeat} · {v.Seats.Count} 人 · 阶段 {v.Phase} · 行动 {v.Turn}\n"+
             (!session.Connected?"连接已中断，请点击恢复连接。":frame.Closed?"服务器会话已关闭。":frame.Fault!=null?"会话故障："+frame.Fault:
@@ -78,11 +79,13 @@ internal sealed class OnlineWindow : Window
             "\n"+string.Join("  ",v.Seats.Select(s=>$"{s.Id}: {frame.Controllers?.GetValueOrDefault(s.Id) ?? s.Controller}"));
         if(renderFailure!=null) status.Text+="\n"+renderFailure;
         else if(actionMessage!=null) status.Text+="\n"+actionMessage;
+        actions.IsEnabled=table.InputEnabled;
+        if(!changed)return;
         actions.Children.Clear();
         foreach(var offer in frame.Actions)
         {
             var expected=frame.Revision;
-            var button=new Button {Content=new TextBlock {Text=offer.Label,TextWrapping=TextWrapping.Wrap},HorizontalAlignment=HorizontalAlignment.Stretch,IsEnabled=table.InputEnabled};
+            var button=new Button {Content=new TextBlock {Text=offer.Label,TextWrapping=TextWrapping.Wrap},HorizontalAlignment=HorizontalAlignment.Stretch};
             button.Click+=async (_,_)=>await Act(new("action",Action:offer.Id),expected);actions.Children.Add(button);
         }
     }
@@ -98,7 +101,7 @@ internal sealed class OnlineWindow : Window
         busy=true;var completion=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);operation=completion;
         if(!poll) {table.InputEnabled=false;actions.IsEnabled=false;}string? error=null;
         try {await action();}catch(Exception e) {error=e.Message;VerificationError??=e.ToString();}
-        finally {busy=false;if(!closed) {Refresh();actions.IsEnabled=true;if(error!=null)status.Text+="\n"+error;}completion.TrySetResult();}
+        finally {busy=false;if(!closed) {Refresh();if(error!=null)status.Text+="\n"+error;}completion.TrySetResult();}
     }
 }
 

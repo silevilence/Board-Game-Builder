@@ -50,6 +50,25 @@ internal static class SessionVerification
                         await app.Reload("play.controls");Select(app,"play.controls");await Task.Delay(150);
                         if(!ReferenceEquals(active,sessions.Session) || sessions.Frame.Revision!=revision) throw new Exception("Panel reconstruction restarted/advanced session");
                     }
+                    var shell=app.Service<WorkspaceShell>("workspace");
+                    var docked=shell.Panel("play.controls")!;
+                    var group=(Dock.Model.Core.IDock)docked.Owner!;
+                    var table=((PlayPanel)((FormatPanel)docked.Content!).Content!).Table;
+                    docked.Factory!.FloatDockable(docked);
+                    await CheckViewport(true);
+                    docked.Factory.MoveDockable((Dock.Model.Core.IDock)docked.Owner!,group,docked,null);
+                    shell.ShowPanel(docked.Id);
+                    await CheckViewport(false);
+                    async Task CheckViewport(bool floating)
+                    {
+                        await Task.Delay(80);
+                        var first=table.RenderedFrames;
+                        for(var i=0;i<100 && table.RenderedFrames<=first;i++)await Task.Delay(30);
+                        var top=TopLevel.GetTopLevel(table);
+                        if(top==null || (top!=host.Window)!=floating || table.RenderedFrames<=first ||
+                            !ReferenceEquals(active,sessions.Session) || sessions.Frame?.Revision!=revision)
+                            throw new Exception("Moving the play window interrupted its viewport or session");
+                    }
                     var invalid=await sessions.Send(new("submit",sessions.Frame.Revision,new() {Kind="invalid"}));
                     if(invalid?.Result?.Accepted!=false) throw new Exception("Illegal action not diagnosed");
                     var delayed=new DelayedSession(sessions.Session!);sessions.Session=delayed;
@@ -61,7 +80,7 @@ internal static class SessionVerification
                     var recording=(await sessions.Send(new("recording")))?.Recording ?? throw new Exception("Missing recording");recordings.Add(recording);
                     if(recording.Switches.Count<3) throw new Exception("Reload versions missing");
                     await sessions.Send(new("replay"));if(sessions.Frame.StateHash!=final || !sessions.Frame.IsReplay) throw new Exception("Replay differs");
-                    if(((PlayPanel)((FormatPanel)((TabItem)app.Service<WorkspaceShell>("workspace").Tabs.SelectedItem!).Content!).Content!).Table.RenderedFrames==0) throw new Exception("No rendered play frames");
+                    if(((PlayPanel)((FormatPanel)app.Service<WorkspaceShell>("workspace").SelectedPanel!.Content!).Content!).Table.RenderedFrames==0) throw new Exception("No rendered play frames");
                     sessions.Stop();
                     if(sessions.Active || sessions.Reply!=null || sessions.Frame!=null) throw new Exception("Stop left old state");
                     await sessions.Start();sessions.SuspendScheduler();
@@ -96,8 +115,7 @@ internal static class SessionVerification
     }
     internal static void Select(EditorApplication app,string id)
     {
-        var tabs=app.Service<WorkspaceShell>("workspace").Tabs;
-        tabs.SelectedItem=tabs.Items.OfType<TabItem>().Single(t=>Equals(t.Tag,id));
+        app.Service<WorkspaceShell>("workspace").ShowPanel(id);
     }
     private sealed class DelayedSession(IDebugSession inner) : IDebugSession
     {

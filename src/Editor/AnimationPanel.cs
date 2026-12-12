@@ -15,17 +15,18 @@ public sealed class AnimationPanel : UserControl
     {
         var documents=scope.Service<DocumentWorkspace>("documents");
         var workspace=scope.Service<AnimationWorkspace>("animation.author");
-        var source=new TextBox{Name="animationDefinition",AcceptsReturn=true,MinHeight=240,FontFamily=FontFamily.Parse("Consolas")};
+        var source=new TextBox{Name="animationDefinition",AcceptsReturn=true,Height=180,FontFamily=FontFamily.Parse("Consolas")};
         var clips=new ComboBox{Name="animationClip",MinWidth=160};
         var status=new TextBlock{TextWrapping=TextWrapping.Wrap};
         var apply=new Button{Name="animationApply",Content="应用动画草稿"};
         var discard=new Button{Content="放弃字段"};
         var preview=new Button{Name="animationPreview",Content="预览当前字段"};
         var stop=new Button{Content="停止预览"};
-        var host=new ContentControl{MinHeight=300};
-        var tools=new WrapPanel{Children={apply,discard,clips,preview,stop}};
+        var host=new ContentControl();
+        preview.Classes.Add("accent");
+        var tools=new WrapPanel{Children={apply,discard,new TextBlock {Text="动画片段"},clips,preview,stop}};
         var root=new DockPanel();var top=new StackPanel{Children={tools,new TextBlock{Text="关键帧 timeMs / x / y / rotation：相对最终位置的偏移。source 指定起点对象；末帧必须回到 (0,0,0)。预览只读，不运行对局。",TextWrapping=TextWrapping.Wrap},status,source}};
-        DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);root.Children.Add(host);Content=root;
+        DockPanel.SetDock(top,Avalonia.Controls.Dock.Top);root.Children.Add(top);root.Children.Add(host);Content=root;
         var loading=false;var generation=documents.Generation;
         void Stop() {PreviewTable?.Dispose();PreviewTable=null;host.Content=null;}
         void Refresh()
@@ -86,6 +87,6 @@ public static class AnimationEditorPlugin
         },()=>documents.Current!=null && !documents.HasPendingForms));
         scope.OnDocumentChanged(commands.Refresh);
         bool Supported() {try {if(documents.Current==null)return false;_=AnimationOperations.Path(workspace.View());return true;}catch {return false;}}
-        scope.Service<PanelContributions>("panels").Register(scope,"author.animation","动画设计",()=>new FormatPanel(scope,child=>new AnimationPanel(child),Supported,()=>"请先打开工程并通过“新建动画库”命令启用动画；也可在运行插件配置中声明已有动画。"));
+        scope.Service<PanelContributions>("panels").Register(scope,"author.animation","动画设计",()=>new FormatPanel(scope,child=>new AnimationPanel(child),Supported,()=>"在工程中创建动画库后，可以编辑关键帧和预览动画。已有动画库可在运行插件配置中指定。","animation.create"));
     });
 }

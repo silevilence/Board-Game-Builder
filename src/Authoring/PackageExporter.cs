@@ -3,9 +3,9 @@ namespace BoardGame.Authoring;
 public sealed class PackageExporter : IAuthorExporter
 {
     public AuthorExportInfo Info {get;}=new("game-package","author.export.package","1",1,"游戏数据包","game-package",
-        "游戏数据、脚本与资源；需匹配版本及插件能力的 Player 加载，不包含运行引擎。",["any"],["Compatible receiving Player and installed runtime plugins"],
+        "游戏数据、脚本与资源；需匹配版本及插件能力的 Player 加载，不包含运行引擎。",["any"],["安装了所需运行插件的兼容 Player"],
         new("project.pack","author.export.package","Package the selected project version using its runtime package protocol",
-            new(){["target"]=new("string",true,"New .bgm output file outside the project")},
+            new(){["target"]=new("string",true,"工程目录外的新 .bgm 文件")},
             new(){["type"]="object",["description"]="source, target, kind and runtime fingerprint"},["Installed package runtime"],["artifact"]));
     public static AuthorPlugin Plugin=>ExportProviderPlugin.Create(new PackageExporter());
     public async Task<AuthorExportCheck> Preflight(AuthorExportRequest request)

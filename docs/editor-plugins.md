@@ -17,7 +17,7 @@
 
 面板使用 `scope.Service<PanelContributions>("panels").Register(scope,id,title,factory)`。
 工厂和资源清理在 UI 线程，返回现有 Control/UserControl 即可；ID/标题必须有效且 ID 唯一。
-UI 通过 CordiSharp Avalonia 的 Slot 挂载，面板控件 IDisposable 随贡献注销释放。
+工作区通过 Dock.Avalonia 12.1.0.6 挂载控件。插件可以在工厂参数后传入分类名称，为「视图」增加子菜单。外部面板默认归入「工具与扩展」。隐藏、浮动及重新停靠沿用原控件，贡献注销时释放其 IDisposable。保持面板 ID 稳定，编辑器按它恢复用户布局。
 不要存放跨重建状态在控件中，也不要将强引用存入静态字段。
 作者格式支持在每个 `DocumentWorkspace.AuthorFormats` 目录中单独声明，以加载器 ID、实现版本和 API 精确匹配。插件使用 `scope.Own(documents.AuthorFormats.Register(provider))` 注册 `GameAuthorFormatProvider`，卸载时撤销支持并通知格式面板；不会影响另一编辑器工作区。
 `IGameAuthorFormat.Read` 提供面板使用的作者配置模型，`Serialize` 负责写回该格式；文档修改／导入经此接口，不直接假定原始文件就是作者模型。没有 provider 的加载器继续使用通用文件编辑和试玩，`definition.state` 不自动获得结构化 UI。

@@ -4,6 +4,7 @@ internal static class Program
 {
     [STAThread] private static int Main(string[] args)
     {
+        if(args.Length==3 && args[0]=="--verify-workspace") return ViewportApp.Run("",[],()=>WorkspaceVerification.Create(args[1],args[2]));
         if(args.FirstOrDefault()=="--smoke") return ViewportApp.Run("Editor viewport probe",args);
         if(args.Length==5 && args[0]=="--verify-board-native-author") return ViewportApp.Run("",[],()=>BoardNativeAuthorVerification.Create(args[1],args[2],args[3],args[4]));
         if(args.Length==4 && args[0]=="--verify-native-export") return ViewportApp.Run("",[],()=>NativeExportVerification.Create(args[1],args[2],args[3]));
@@ -22,6 +23,6 @@ internal static class Program
         if(args.Length==3 && args[0]=="--verify-session") return ViewportApp.Run("",[],()=>SessionVerification.Create(args[1],args[2]));
         if(args.Length==4 && args[0]=="--verify-export") return ViewportApp.Run("",[],()=>ExportVerification.Create(args[1],args[2],args[3]));
         if(args.Length==3 && args[0]=="--verify-assembly") return ViewportApp.Run("",[],()=>AssemblyVerification.Create(args[1],args[2]));
-        return ViewportApp.Run("",args,()=>new EditorHost(args.FirstOrDefault(a=>!a.StartsWith("--")),args.Contains("--base-only")).Window);
+        return ViewportApp.Run("",args,()=>new EditorHost(args.FirstOrDefault(a=>!a.StartsWith("--")),args.Contains("--base-only"),args.Contains("--base-only") ? null : WorkspaceShell.UserLayoutPath).Window);
     }
 }

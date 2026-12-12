@@ -35,7 +35,7 @@ internal static class ExternalRuntimeVerification
                     if(!external)
                     {
                         SessionVerification.Select(app,"play.application");
-                        var panel=(FormatPanel)((TabItem)app.Service<WorkspaceShell>("workspace").Tabs.SelectedItem!).Content!;await panel.Ready;
+                        var panel=(FormatPanel)app.Service<WorkspaceShell>("workspace").SelectedPanel!.Content!;await panel.Ready;
                         var viewport=panel.GetLogicalDescendants().OfType<ApplicationViewport>().Single();
                         await Until(()=>viewport.Frames>2 || viewport.Error!=null,"Imported application did not render");Check(viewport.Error==null,viewport.Error ?? "");
                         Check(sessions.Instance!.Service<IApplicationView>(ApplicationViewPlugin.Capability).Description.Title=="External runtime sample","External view not selected");

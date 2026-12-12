@@ -33,8 +33,10 @@ public sealed class TtsImportPanel : UserControl
             return Task.CompletedTask;
         },()=>documents.Current!=null && preview!=null));
         var show=new Button {Content="生成转换预览"};var apply=new Button {Content="确认应用所列转换"};var discard=new Button {Content="放弃输入"};
-        show.Click+=async (_,_)=>await commands.Execute("tts.preview");apply.Click+=async (_,_)=>await commands.Execute("tts.apply");discard.Click+=(_,_)=> {preview=null;documents.DiscardForm(key);};
-        Content=new StackPanel {Spacing=12,Children={new TextBlock {Text="首版支持卡牌、牌堆、本地卡图与桌布及位置。来源 Lua 不执行；不支持项保留在原始输入并列于报告。"},path,prefix,new WrapPanel {Children={show,apply,discard}},report}};
+        show.Click+=async (_,_)=>await commands.Execute("tts.preview");apply.Click+=async (_,_)=>await commands.Execute("tts.apply");discard.Click+=(_,_)=> {preview=null;report.Text="";documents.DiscardForm(key);commands.Refresh();};
+        show.Classes.Add("accent");
+        AuthorFields.BindAvailability(scope,apply,commands,"tts.apply");
+        Content=new ScrollViewer { Content=new StackPanel {Spacing=12,Children={new TextBlock {Text="先预览存档中的卡牌、牌堆、卡图和桌布。转换报告会列出可导入和跳过的内容。",TextWrapping=Avalonia.Media.TextWrapping.Wrap},new TextBlock {Text="Tabletop Simulator 存档"},AuthorFields.FilePicker(path,"选择 TTS 存档",scope,"*.json"),new TextBlock {Text="对象名称前缀"},prefix,new WrapPanel {Children={show,apply,discard}},report}} };
         scope.OnDocumentChanged(Refresh);Refresh();
     }
 }

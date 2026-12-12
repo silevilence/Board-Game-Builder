@@ -19,7 +19,7 @@ internal static class RuntimeDocumentVerification
             {
                 await host.Ready;await host.Application.Enable("author.runtime.board");await host.Application.Enable("author.module");Trace("host ready");var app=host.Application;var documents=app.Service<DocumentWorkspace>("documents");
                 foreach(var id in new[]{"author.configuration","author.files","author.startup","author.scripts","author.media","author.turns","author.print"}) {Trace("enable "+id);await app.Enable(id);}
-                Control Panel(string id)=>(Control)app.Service<WorkspaceShell>("workspace").Tabs.Items.OfType<TabItem>().Single(t=>Equals(t.Tag,id)).Content!;
+                Control Panel(string id)=>(Control)app.Service<WorkspaceShell>("workspace").Panel(id)!.Content!;
                 async Task WaitFor<T>()
                 {
                     for(var i=0;i<100;i++) {if(((FormatPanel)Panel("author.configuration")).Content is T) return;await Task.Delay(20);}

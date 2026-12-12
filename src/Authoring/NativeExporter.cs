@@ -13,13 +13,13 @@ public sealed class NativeExporter : IAuthorExporter
 {
     public AuthorExportInfo Info {get;}=new("native-directory","author.export.native","1",1,"NativeAOT 原生游戏","native-directory",
         "按所选运行插件编译 Windows x64 原生游戏，双击 Play.exe 运行；需要固定 .NET SDK 和 C++ 工具链。",["win-x64"],
-        ["Verified native runtime SDK",".NET SDK 10.0.112","Visual Studio x64 C++ tools and Windows SDK"],
+        ["已校验的原生运行时 SDK",".NET SDK 10.0.112","Visual Studio x64 C++ tools and Windows SDK"],
         new("native.export","author.export.native","Compile the selected project snapshot to a native game; never fall back to a precompiled Player",
-            new(){["target"]=new("string",true,"New independent output directory"),["sdk"]=new("string",false,"Maintainer native runtime distribution; default bundled native-sdk directory"),
-                ["host"]=new("string",false,"Native host profile; default application.desktop"),["platform"]=new("string",false,"Target platform; only win-x64 is verified"),
-                ["title"]=new("string",false,"EXE product title; defaults to game identity"),["version"]=new("string",false,"EXE product version; defaults to game version"),
-                ["icon"]=new("string",false,"ICO path inside the captured project snapshot"),["dotnet"]=new("string",false,"Build machine dotnet executable"),
-                ["visualStudio"]=new("string",false,"Visual Studio installation directory"),["windowsKits"]=new("string",false,"Windows Kits installation directory")},
+            new(){["target"]=new("string",true,"输出到新的游戏目录"),["sdk"]=new("string",false,"原生运行时 SDK 目录，默认使用随附版本"),
+                ["host"]=new("string",false,"原生宿主配置，默认 application.desktop"),["platform"]=new("string",false,"目标平台，已验证 win-x64"),
+                ["title"]=new("string",false,"程序名称，默认使用游戏标识"),["version"]=new("string",false,"程序版本，默认使用游戏版本"),
+                ["icon"]=new("string",false,"工程内的 ICO 图标路径"),["dotnet"]=new("string",false,"构建机上的 dotnet 程序路径"),
+                ["visualStudio"]=new("string",false,"Visual Studio 安装目录"),["windowsKits"]=new("string",false,"Windows Kits 安装目录")},
             new(){["type"]="object",["description"]="source, target, native-directory kind and source content fingerprint"},["Native runtime distribution and native compiler"],["artifact"]));
     public static AuthorPlugin Plugin=>ExportProviderPlugin.Create(new NativeExporter());
     public async Task<AuthorExportCheck> Preflight(AuthorExportRequest request)

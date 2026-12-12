@@ -25,7 +25,7 @@ public sealed class ApplicationPlayPanel : UserControl,IAsyncDisposable
         start.Click+=async(_,_)=>await sessions.Start();stop.Click+=(_,_)=>sessions.Stop();
         pause.Click+=async(_,_)=>await sessions.Send("pause");resume.Click+=async(_,_)=>await sessions.Send("resume");step.Click+=async(_,_)=>await sessions.Send("step");
         var top=new WrapPanel{Children={start,stop,external,executable,pause,resume,step}};
-        var root=new DockPanel();DockPanel.SetDock(top,Dock.Top);DockPanel.SetDock(status,Dock.Top);root.Children.Add(top);root.Children.Add(status);root.Children.Add(content);Content=root;
+        var root=new DockPanel();DockPanel.SetDock(top,Avalonia.Controls.Dock.Top);DockPanel.SetDock(status,Avalonia.Controls.Dock.Top);root.Children.Add(top);root.Children.Add(status);root.Children.Add(content);Content=root;
         sessions.Changed+=Refresh;Refresh();
     }
     private void Refresh()

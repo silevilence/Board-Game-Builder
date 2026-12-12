@@ -88,7 +88,7 @@ internal static class ExportVerification
                 await app.Enable("author.export.player");
                 if(workflow.Providers.Items.Count!=2 || workflow.Parameter("player-directory","player")!=release)throw new Exception("Re-enable lost independent provider state");
                 passed.Add("package-only-draft-export-missing-provider-settings-and-three-reloads");
-                var shell=app.Service<WorkspaceShell>("workspace");shell.Tabs.SelectedItem=shell.Tabs.Items.OfType<TabItem>().Single(t=>Equals(t.Tag,"author.export"));
+                var shell=app.Service<WorkspaceShell>("workspace");shell.ShowPanel("author.export");
                 await Task.Delay(150);
                 using(var bitmap=new Avalonia.Media.Imaging.RenderTargetBitmap(new((int)host.Window.Bounds.Width,(int)host.Window.Bounds.Height),new(96,96)))
                 {bitmap.Render(host.Window);bitmap.Save(Path.Combine(output,"providers.png"),Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);}

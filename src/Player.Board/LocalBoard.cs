@@ -54,8 +54,14 @@ public sealed class LocalBoard : UserControl,IDisposable
         }
         if(frame.WaitingFor is {} next)
         {
-            var take=new Button {Content="请交给 "+next+" · 我已接手，显示本席位"};
-            take.Click+=async (_,_)=>await Run(async ()=> {await session.TakeSeatAsync(frame.Revision,next);});header.Children.Add(take);
+            var take=new Button {Content="我已接手，显示我的席位"};
+            take.Classes.Add("accent");
+            var curtain=new StackPanel {Spacing=16,Margin=new(32),HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Center,
+                VerticalAlignment=Avalonia.Layout.VerticalAlignment.Center,Children={
+                new TextBlock {Text="请把屏幕交给 "+next,FontSize=26,FontWeight=Avalonia.Media.FontWeight.SemiBold},
+                new TextBlock {Text="确认接手后才会显示这个席位的牌桌。"},take}};
+            views.Children.Add(curtain);
+            take.Click+=async (_,_)=>await Run(async ()=> {await session.TakeSeatAsync(frame.Revision,next);});
         }
         var columns=Math.Min(2,frame.Views.Count);
         for(var i=0;i<columns;i++) views.ColumnDefinitions.Add(new ColumnDefinition());

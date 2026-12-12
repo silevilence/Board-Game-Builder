@@ -68,8 +68,9 @@ public sealed class PrintPanel : UserControl,IDisposable
             return Task.CompletedTask;
         },()=>plan!=null && documents.Current!=null));
         var show=new Button {Content="预览拼版"};var export=new Button {Content="导出 PDF"};var discard=new Button {Content="放弃输入"};
-        show.Click+=async (_,_)=>await commands.Execute("print.preview");export.Click+=async (_,_)=>await commands.Execute("print.export");discard.Click+=(_,_)=> {plan=null;documents.DiscardForm(key);};
-        Content=new ScrollViewer {Content=new StackPanel {Spacing=10,Children={selected,new WrapPanel {Children={new TextBlock {Text="宽 mm"},width,new TextBlock {Text="高 mm"},height,new TextBlock {Text="页边距 mm"},margin,new TextBlock {Text="间距 mm"},gap,duplex}},destination,new WrapPanel {Children={show,export,discard}},status,pages}}};
+        show.Click+=async (_,_)=>await commands.Execute("print.preview");export.Click+=async (_,_)=>await commands.Execute("print.export");discard.Click+=(_,_)=> {plan=null;pages.Children.Clear();Dispose();status.Text="";documents.DiscardForm(key);commands.Refresh();};
+        show.Classes.Add("accent");AuthorFields.BindAvailability(scope,export,commands,"print.export");
+        Content=new ScrollViewer {Content=new StackPanel {Spacing=10,Children={new TextBlock {Text="要打印的卡牌（每行一个 ID）"},selected,new WrapPanel {Children={new TextBlock {Text="宽 mm"},width,new TextBlock {Text="高 mm"},height,new TextBlock {Text="页边距 mm"},margin,new TextBlock {Text="间距 mm"},gap,new TextBlock {Text="双面翻页"},duplex}},new TextBlock {Text="输出 PDF 文件"},destination,new WrapPanel {Children={show,export,discard}},status,pages}}};
         scope.OnDocumentChanged(Refresh);Refresh();
     }
     public void Dispose() {foreach(var image in images) image.Dispose();images.Clear();}

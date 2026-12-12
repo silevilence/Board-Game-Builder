@@ -30,7 +30,7 @@ public sealed class MediaInspector : UserControl
     {
         this.context=context;workspace=context.Service<DocumentWorkspace>("documents");
         types.SelectedItem=workspace.ViewState.GetValueOrDefault("media.type","dice");
-        var top=new WrapPanel();foreach(var control in new Control[]{collection,entities,types,newId}) {control.Margin=new Thickness(4);top.Children.Add(control);}
+        var top=new WrapPanel();foreach(var control in new Control[]{new TextBlock {Text="对象类型"},collection,new TextBlock {Text="对象"},entities,new TextBlock {Text="组件"},types,newId}) {control.Margin=new Thickness(4);top.Children.Add(control);}
         Button("添加空实体",()=>Document.EditConfiguration(c=> {var id=newId.Text;if(string.IsNullOrWhiteSpace(id) || c["entities"]!.AsArray().Any(e=>e!["id"]!.GetValue<string>()==id)) throw new InvalidDataException("实体标识为空或重复");c["entities"]!.AsArray().Add(new JsonObject {["id"]=id,["components"]=new JsonArray()});}));
         Button("读取 / 放弃字段草稿",()=> {if(formKey!=null) workspace.DiscardForm(formKey);LoadFields();});
         Button("应用字段",()=>
@@ -47,7 +47,7 @@ public sealed class MediaInspector : UserControl
             var items=form["fields"]!.AsArray();if(items.Any(f=>f!["name"]!.GetValue<string>()==property.Text)) throw new InvalidDataException("字段已存在");
             var field=Describe(property.Text,JsonValue.Create(0));items.Add(field);Field(field);Store();
         });
-        var panel=new DockPanel {Margin=new Thickness(10)};DockPanel.SetDock(top,Dock.Top);DockPanel.SetDock(status,Dock.Bottom);
+        var panel=new DockPanel {Margin=new Thickness(10)};DockPanel.SetDock(top,Avalonia.Controls.Dock.Top);DockPanel.SetDock(status,Avalonia.Controls.Dock.Bottom);
         panel.Children.Add(top);panel.Children.Add(status);panel.Children.Add(new ScrollViewer {Content=fields});Content=panel;
         collection.SelectionChanged+=(_,_)=> {if(!loading) Refresh();};
         entities.SelectionChanged+=(_,_)=> {if(!loading && entities.SelectedItem is string selected) {workspace.Select(Collection,selected);TryLoad();}};
@@ -57,7 +57,7 @@ public sealed class MediaInspector : UserControl
         void Button(string label,Action action)
         {
             var button=new Button {Content=label,Margin=new Thickness(4)};
-            button.Click+=(_,_)=> {try {action();status.Text="已应用。错误配置可撤销；抽牌数量与展示时机由 Lua 决定。";} catch(Exception e) {status.Text=e.Message;}};top.Children.Add(button);
+            button.Click+=(_,_)=> {try {action();status.Text=label+"已完成。";} catch(Exception e) {status.Text=e.Message;}};top.Children.Add(button);
         }
     }
     private ModuleDocument Document=>context.Document ?? throw new InvalidOperationException("请打开模块");
@@ -70,7 +70,7 @@ public sealed class MediaInspector : UserControl
         try
         {
             var selected=workspace.Selection is {} selection && selection.Collection==Collection?selection.Id:entities.SelectedItem as string;
-            entities.ItemsSource=(context.Document?.Configuration[Collection] as JsonArray ?? []).Select(e=>e!["id"]!.GetValue<string>()).ToArray();entities.SelectedItem=selected;
+            entities.ItemsSource=(context.Document?.Configuration[Collection] as JsonArray ?? []).Select(e=>e!["id"]!.GetValue<string>()).ToArray();entities.SelectedItem=selected; if(entities.SelectedIndex<0 && entities.ItemCount>0) entities.SelectedIndex=0;
         }
         finally {loading=false;}
         TryLoad();

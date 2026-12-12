@@ -36,6 +36,8 @@ public sealed partial class PlayerWindow
             Check(settingsDialog!=null,"Settings did not open");settingsDialog!.Seed.Text="99";settingsDialog.Close();await cancelled;
             Check(ReferenceEquals(existing,localBoard) && existing.Frame.Revision==revision && activeSeed==42,"Cancel changed the game");
             var pending=ShowSettings();await Task.Delay(80);var dialog=settingsDialog!;
+            using(var picture=new Avalonia.Media.Imaging.RenderTargetBitmap(new((int)dialog.Bounds.Width,(int)dialog.Bounds.Height)))
+            {picture.Render(dialog);picture.Save(output+".setup.png",Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);}
             dialog.Seed.Text="invalid";dialog.Confirm();
             Check(settingsOpen && ReferenceEquals(existing,localBoard),"Invalid seed closed settings or replaced game");
             dialog.Seed.Text="77";foreach(var item in dialog.Humans.Values) item.IsChecked=false;

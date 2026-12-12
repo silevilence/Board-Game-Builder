@@ -14,7 +14,7 @@ public sealed class ImageImportPanel : UserControl,IDisposable
         var documents=scope.Service<DocumentWorkspace>("documents");var author=new AuthorImportWorkspace(documents);var commands=scope.Service<EditorCommands>("commands");
         var path=new TextBox {PlaceholderText="图片文件路径"};var prefix=new TextBox {PlaceholderText="资源名称前缀"};
         var rows=new TextBox {Width=90};var columns=new TextBox {Width=90};var cloth=new CheckBox {Content="桌布（不切分）"};
-        var report=new TextBlock {TextWrapping=Avalonia.Media.TextWrapping.Wrap};var images=new WrapPanel();
+        var report=new SelectableTextBlock {TextWrapping=Avalonia.Media.TextWrapping.Wrap};var images=new WrapPanel();
         BoardImportPreview? preview=null;ModuleDocument? previewDocument=null;string? previewFields=null;var loading=false;
         string Fields()=>Wire.Json(new[] {path.Text ?? "",prefix.Text ?? "",rows.Text ?? "",columns.Text ?? "",cloth.IsChecked==true?"true":"false"});
         void Refresh()
@@ -55,8 +55,10 @@ public sealed class ImageImportPanel : UserControl,IDisposable
         },()=>preview!=null && documents.Current!=null);
         var show=new Button {Content="预览切分"};var apply=new Button {Content="应用导入"};var discard=new Button {Content="放弃输入"};
         show.Click+=async (_,_)=>await commands.Execute("images.preview");apply.Click+=async (_,_)=>await commands.Execute("images.apply");
-        discard.Click+=(_,_)=> {preview=null;documents.DiscardForm(key);};
-        Content=new ScrollViewer {Content=new StackPanel {Spacing=10,Children={path,prefix,new WrapPanel {Children={new TextBlock {Text="行"},rows,new TextBlock {Text="列"},columns,cloth}},new WrapPanel {Children={show,apply,discard}},report,images}}};
+        discard.Click+=(_,_)=> {preview=null;Dispose();images.Children.Clear();report.Text="";documents.DiscardForm(key);commands.Refresh();};
+        show.Classes.Add("accent");
+        AuthorFields.BindAvailability(scope,apply,commands,"images.apply");
+        Content=new ScrollViewer {Content=new StackPanel {Spacing=10,Children={new TextBlock {Text="源图片"},AuthorFields.FilePicker(path,"选择源图片",scope,"*.png","*.jpg","*.jpeg","*.bmp"),new TextBlock {Text="资源名称前缀"},prefix,new WrapPanel {Children={new TextBlock {Text="行"},rows,new TextBlock {Text="列"},columns,cloth}},new WrapPanel {Children={show,apply,discard}},report,images}}};
         scope.OnDocumentChanged(Refresh);Refresh();
     }
     public void Dispose() {foreach(var bitmap in bitmaps) bitmap.Dispose();bitmaps.Clear();}

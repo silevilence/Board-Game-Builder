@@ -19,14 +19,18 @@ internal static class FoundationVerification
                 var app=host.Application;
                 async Task ReadyPanels()
                 {
-                    foreach(var panel in app.Service<WorkspaceShell>("workspace").Tabs.Items.OfType<TabItem>().Select(t=>t.Content).OfType<FormatPanel>()) await panel.Ready;
+                    foreach(var panel in app.Service<WorkspaceShell>("workspace").Panels.Select(t=>t.Content).OfType<FormatPanel>()) await panel.Ready;
                 }
                 async Task Enable(string id) {await app.Enable(id);await ReadyPanels();}
                 async Task Reload(string id) {await app.Reload(id);await ReadyPanels();}
                 await Task.Delay(100);
-                var settings=app.Service<WorkspaceShell>("workspace").Tabs.Items.OfType<TabItem>().Single(t=>Equals(t.Tag,"base.settings"));
-                if(!settings.GetVisualDescendants().OfType<TextBlock>().Any(t=>t.Text=="设置")) throw new Exception("Panel title is not rendered");
-                var pluginPanel=app.Service<WorkspaceShell>("workspace").Tabs.Items.OfType<TabItem>().Single(t=>Equals(t.Tag,"base.plugins"));
+                var settings=app.Service<WorkspaceShell>("workspace").Panel("base.settings")!;
+                var shell = app.Service<WorkspaceShell>("workspace");
+                shell.ShowPanel(settings.Id);await Task.Delay(180);
+                if(!((Control)settings.Content!).IsEffectivelyVisible || TopLevel.GetTopLevel((Control)settings.Content!)!=host.Window) throw new Exception("Panel link is not rendered");
+                var pluginPanel=shell.Panel("base.plugins")!;
+                shell.ShowPanel(pluginPanel.Id);
+                await Task.Delay(60);
                 if(!((Control)pluginPanel.Content!).GetVisualDescendants().OfType<TextBlock>().Any(t=>t.Text=="加载程序集")) throw new Exception("Panel button label is not rendered");
                 var document=app.Service<DocumentWorkspace>("documents").Current ?? throw new Exception("No empty document");
                 if(document.Snapshot().Id!="untitled") throw new Exception("Wrong empty document");
@@ -71,11 +75,12 @@ internal static class FoundationVerification
                         try {await Enable("probe.alias");throw new Exception("Shortcut alias conflict ignored");}
                         catch(InvalidDataException e) when(e.Message.Contains("Shortcut conflict")) { }
                     }
-                    var button=app.Service<WorkspaceShell>("workspace").Toolbar.Children.OfType<Button>().Single(b=>Equals(b.Content,"验证命令"));
+                    var menu = shell.Toolbar.Children.OfType<Menu>().Single();
+                    var button = menu.Items.OfType<MenuItem>().SelectMany(m=>m.Items.OfType<MenuItem>()).SelectMany(g=>g.Items.OfType<MenuItem>()).Single(b=>Equals(b.Header,"验证命令"));
                     button.Command!.Execute(null);
                     host.Window.RaiseEvent(new Avalonia.Input.KeyEventArgs {RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=Avalonia.Input.Key.F8,KeyModifiers=Avalonia.Input.KeyModifiers.Control});
                     if(executions!=(cycle+1)*2) throw new Exception("Button/shortcut differ or duplicate");
-                    app.Service<WorkspaceShell>("workspace").Toolbar.Children.OfType<TextBox>().Single().RaiseEvent(new Avalonia.Input.KeyEventArgs {RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=Avalonia.Input.Key.F8,KeyModifiers=Avalonia.Input.KeyModifiers.Control});
+                    shell.GetVisualDescendants().OfType<TextBox>().First().RaiseEvent(new Avalonia.Input.KeyEventArgs {RoutedEvent=Avalonia.Input.InputElement.KeyDownEvent,Key=Avalonia.Input.Key.F8,KeyModifiers=Avalonia.Input.KeyModifiers.Control});
                     if(executions!=(cycle+1)*2) throw new Exception("Author shortcut ran from text editor");
                     enabled=false;commands.Refresh();
                     if(button.Command.CanExecute(null)) throw new Exception("Command enabled state differs");
@@ -99,7 +104,7 @@ internal static class FoundationVerification
                 documents.Select("entities","probe-instance");
                 await Reload("author.media");await Reload("author.prototypes");
                 if(documents.Selection!=("entities","probe-instance")) throw new Exception("Shared selection lost");
-                T Panel<T>(string id) where T:Control {var content=app.Service<WorkspaceShell>("workspace").Tabs.Items.OfType<TabItem>().Single(t=>Equals(t.Tag,id)).Content;return (T)(content is FormatPanel format?format.Content!:content!);}
+                T Panel<T>(string id) where T:Control {var content=app.Service<WorkspaceShell>("workspace").Panel(id)!.Content;return (T)(content is FormatPanel format?format.Content!:content!);}
                 var turnInput=Panel<TurnPanel>("author.turns").GetLogicalDescendants().OfType<TextBox>().First();
                 var turnDraft=turnInput.Text+"\n";turnInput.Text=turnDraft;
                 await Reload("author.turns");

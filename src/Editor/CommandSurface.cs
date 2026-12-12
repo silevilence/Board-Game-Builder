@@ -17,19 +17,39 @@ public sealed class CommandSurface : IDisposable
     public CommandSurface(Window window,WorkspaceShell shell,EditorCommands commands)
     {
         this.window=window;this.shell=shell;this.commands=commands;
-        shell.Toolbar.Children.Insert(0,menu);commands.Changed+=Refresh;window.KeyDown+=KeyDown;Refresh();
+        shell.Toolbar.Children.Insert(0,menu);commands.Changed+=Refresh;window.KeyDown+=KeyDown;shell.FloatingKeyDown+=KeyDown;Refresh();
     }
     private void Refresh()
     {
         if(bindings.Select(b=>b.Id).SequenceEqual(commands.Items.Select(c=>c.Id))) {foreach(var b in bindings) b.Refresh();return;}
         foreach(var button in buttons) shell.Toolbar.Children.Remove(button);
         buttons.Clear();bindings.Clear();menu.Items.Clear();
-        var group=new MenuItem {Header="命令"};menu.Items.Add(group);
-        foreach(var command in commands.Items)
+        var all = new MenuItem { Header = "全部命令" };
+        var groups = new Dictionary<string, MenuItem>();
+        menu.Items.Add(all);
+        foreach (var command in commands.Items)
         {
-            var binding=new CommandBinding(commands,command.Id,shell.Report);bindings.Add(binding);
-            var button=new Button {Content=command.Title,Command=binding};buttons.Add(button);shell.Toolbar.Children.Add(button);
-            group.Items.Add(new MenuItem {Header=command.Title,Command=binding,InputGesture=command.Shortcut==null?null:KeyGesture.Parse(command.Shortcut)});
+            var binding = new CommandBinding(commands, command.Id, shell.Report);
+            bindings.Add(binding);
+            var groupName = command.Id.Split('.')[0] switch
+            {
+                "document" => "工程文件", "workspace" => "外部编辑", "flow" or "animation" => "设计",
+                "images" or "tts" or "print" => "素材与打印", "author" or "export" or "project" or "player" or "native" => "发布",
+                "runtime" or "graphics" => "插件与图形", "board" => "试玩", _ => "其他工具"
+            };
+            if (!groups.TryGetValue(groupName, out var group))
+            {
+                groups[groupName] = group = new MenuItem { Header = groupName };
+                all.Items.Add(group);
+            }
+            group.Items.Add(new MenuItem { Header = command.Title, Command = binding,
+                InputGesture = command.Shortcut == null ? null : KeyGesture.Parse(command.Shortcut) });
+            if (command.Id is not ("document.open" or "document.save" or "document.undo" or "document.redo")) continue;
+            var button = new Button { Content = command.Title, Command = binding, Margin = new(3, 0) };
+            if (command.Id == "document.save") button.Classes.Add("accent");
+            ToolTip.SetTip(button, command.Title + "  " + command.Shortcut);
+            buttons.Add(button);
+            shell.Toolbar.Children.Add(button);
         }
     }
     private async void KeyDown(object? sender,KeyEventArgs e)
@@ -49,7 +69,7 @@ public sealed class CommandSurface : IDisposable
     }
     public void Dispose()
     {
-        commands.Changed-=Refresh;window.KeyDown-=KeyDown;
+        commands.Changed-=Refresh;window.KeyDown-=KeyDown;shell.FloatingKeyDown-=KeyDown;
         foreach(var button in buttons) shell.Toolbar.Children.Remove(button);
         menu.Items.Clear();shell.Toolbar.Children.Remove(menu);bindings.Clear();buttons.Clear();
     }

@@ -18,6 +18,7 @@ public sealed class FlowPanel : UserControl
         var canvas = new FlowCanvas(documents, flow, work, message => status.Text = message);
         Canvas = canvas;
         var tools = new WrapPanel();
+        var addNodes=new MenuItem { Header="添加节点" };
         var playback = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var trace = new ListBox { MaxHeight = 110 };
         var commands = scope.Service<EditorCommands>("commands");
@@ -33,18 +34,22 @@ public sealed class FlowPanel : UserControl
         tools.Children.Add(validate);
         foreach (var kind in FlowNodeKinds.All)
         {
-            var button = new Button { Content = "+ " + FlowCanvas.KindTitle(kind) };
+            var button = new MenuItem { Header = FlowCanvas.KindTitle(kind) };
             button.Click += (_, _) =>
             {
                 if (canvas.Snapshot is {} graph) work.Run(token => flow.Add(graph, kind, (60 - graph.Design.PanX) / graph.Design.Zoom, (80 - graph.Design.PanY) / graph.Design.Zoom, token));
             };
-            tools.Children.Add(button);
+            addNodes.Items.Add(button);
         }
+        tools.Children.Add(new Menu { Items={addNodes} });
         var help = new TextBlock { Text = "拖动节点移动 · 空白/中键平移 · 滚轮缩放 · 出口→输入连线 · Delete 删除 · 文档 Undo/Redo", TextWrapping = TextWrapping.Wrap };
-        var top = new StackPanel { Children = { tools, help, status, playback } };
+        var top = new StackPanel { Spacing=4,Children = { tools, status, playback } };
+        ToolTip.SetTip(canvas,help.Text);
         var inspector = new FlowInspector(scope, flow) { Width = 360, Margin = new Avalonia.Thickness(8, 0) };
-        var root = new DockPanel(); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(inspector, Dock.Right);
-        var bottom = new StackPanel { Children = { issues, trace } }; DockPanel.SetDock(bottom, Dock.Bottom);
+        var root = new DockPanel();
+        root.SizeChanged+=(_,e)=>inspector.Width=Math.Clamp(e.NewSize.Width*.3,210,360);
+        DockPanel.SetDock(top, Avalonia.Controls.Dock.Top); DockPanel.SetDock(inspector, Avalonia.Controls.Dock.Right);
+        var bottom = new StackPanel { Children = { issues, trace } }; DockPanel.SetDock(bottom, Avalonia.Controls.Dock.Bottom);
         root.Children.Add(top); root.Children.Add(inspector); root.Children.Add(bottom); root.Children.Add(canvas); Content = root;
         BoardGame.Kernel.FlowTrace[] entries = [];
         var matching = false;
@@ -70,6 +75,7 @@ public sealed class FlowPanel : UserControl
                 playback.Text = "作者调试 · " + FlowPlayback.Status(state) + $" · 运行版本 {sessions.SourceView?.Source.Version[..8]}" +
                     (sessions.Frame?.Fault is {} fault ? $"\n{fault.Code}: {fault.Detail}（选择轨迹可定位节点与脚本）" : "");
             }
+            trace.IsVisible=entries.Length>0;
             canvas.InvalidateVisual();
         }
         BoardGame.Runtime.FlowDiagnostic[] diagnostics = [];
@@ -88,6 +94,7 @@ public sealed class FlowPanel : UserControl
                 diagnostics = model.Diagnostics.ToArray();
                 canvas.ProblemNodes = diagnostics.Where(d => d.Severity == "error" && d.Node != null).Select(d => d.Node!).ToHashSet();
                 canvas.ProblemEdges = diagnostics.Where(d => d.Severity != "info" && d.Edge != null).Select(d => d.Edge!).ToHashSet();
+                issues.IsVisible=diagnostics.Length>0;
                 issues.ItemsSource = diagnostics.Select(d => $"[{d.Severity}] {d.Node ?? "图"} / {d.Edge} · {d.Code}: {d.Message}").ToArray();
                 status.Text = $"流程 {model.Path} · {model.Definition.Nodes.Count} 节点 · {diagnostics.Count(d => d.Severity == "error")} 错误 · 版本 {model.Source.Version[..8]}" +
                     (documents.HasPendingForms ? " · 未应用字段不参与校验" : "");
@@ -123,8 +130,7 @@ public static class FlowEditorPlugin
         sessions.Changed += commands.Refresh; scope.Own(new Cleanup(() => sessions.Changed -= commands.Refresh));
         void Open()
         {
-            var tabs = scope.Service<WorkspaceShell>("workspace").Tabs;
-            tabs.SelectedItem = tabs.Items.OfType<TabItem>().FirstOrDefault(t => Equals(t.Tag, "author.flow"));
+            scope.Service<WorkspaceShell>("workspace").ShowPanel("author.flow");
         }
         commands.Register(scope, new("flow.open", "打开流程设计", () => { Open(); return Task.CompletedTask; }, () => documents.Current != null));
         commands.Register(scope, new("flow.validate", "校验流程草稿", () =>
@@ -140,6 +146,6 @@ public static class FlowEditorPlugin
             await flow.Create(path, scope.Cancellation); Open();
         }, () => documents.Current != null));
         scope.OnDocumentChanged(commands.Refresh);
-        scope.Service<PanelContributions>("panels").Register(scope, "author.flow", "流程设计", () => new FormatPanel(scope, child => new FlowPanel(child), () => flow.Supported, () => flow.UnavailableReason ?? ""));
+        scope.Service<PanelContributions>("panels").Register(scope, "author.flow", "流程设计", () => new FormatPanel(scope, child => new FlowPanel(child), () => flow.Supported, () => flow.UnavailableReason ?? "", "flow.create"));
     });
 }

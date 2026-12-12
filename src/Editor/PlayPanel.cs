@@ -13,7 +13,9 @@ public sealed class PlayPanel : UserControl,IDisposable
     private readonly TextBlock status=new() {TextWrapping=Avalonia.Media.TextWrapping.Wrap};
     private readonly TextBox timeline=new() {IsReadOnly=true,AcceptsReturn=true,Height=170};
     private readonly TextBox seed;
-    private readonly StackPanel seats=new() {Orientation=Avalonia.Layout.Orientation.Horizontal};
+    private readonly WrapPanel seats=new();
+    private readonly Button stop=new() {Content="停止试玩"};
+    private readonly List<(Button Control,bool WhileBusy)> activeControls=[];
     private readonly ComboBox observer=new() {Width=100};
     private readonly CheckBox reveal;
     private readonly Dictionary<string,CheckBox> seatControls=[];
@@ -28,8 +30,13 @@ public sealed class PlayPanel : UserControl,IDisposable
         var logPath=new TextBox {Text=controller.LogPath,Width=260};
         var authorityLog=new CheckBox {Content="显示作者命令与 CPU 诊断（含私有数据）",IsChecked=controller.AuthorityLog};
         reveal=new CheckBox {Content="作者全信息调试（包含隐藏真值）",IsChecked=controller.Reveal};
-        var stop=new Button {Content="停止试玩"};
-        var top=new WrapPanel {Children={new TextBlock {Text="种子"},seed,seats,external,executable,start,stop}};
+        start.Classes.Add("accent");
+        var primary=new WrapPanel {Children={start,stop,new TextBlock {Text="随机种子",VerticalAlignment=Avalonia.Layout.VerticalAlignment.Center},seed,seats}};
+        var playback=new WrapPanel();
+        var debug=new WrapPanel {Children={external,executable,new TextBlock {Text="观察席位"},observer,reveal}};
+        executable.IsVisible=controller.External;
+        external.IsCheckedChanged+=(_,_)=>executable.IsVisible=external.IsChecked==true;
+        var logs=new WrapPanel {Children={new TextBlock {Text="记录路径"},logPath,authorityLog}};
         seed.PropertyChanged+=(_,e)=> {if(e.Property==TextBox.TextProperty) controller.Seed=seed.Text ?? "";};
         external.IsCheckedChanged+=(_,_)=>controller.External=external.IsChecked==true;
         executable.PropertyChanged+=(_,e)=> {if(e.Property==TextBox.TextProperty) controller.Executable=executable.Text ?? "";};
@@ -37,18 +44,20 @@ public sealed class PlayPanel : UserControl,IDisposable
         authorityLog.IsCheckedChanged+=(_,_)=> {controller.AuthorityLog=authorityLog.IsChecked==true;Refresh();};
         reveal.IsCheckedChanged+=(_,_)=>controller.Reveal=reveal.IsChecked==true;
         observer.SelectionChanged+=(_,_)=>controller.Observer=observer.SelectedItem as string;
-        ControlButton("暂停",()=>controller.Send(new("pause")));
-        ControlButton("继续",()=>controller.Send(new("resume")));
-        ControlButton("单步 CPU",()=>controller.Send(new("step",controller.Frame?.Revision ?? -1)));
-        ControlButton("重放当前日志",()=>controller.Send(new("replay")));
-        top.Children.Add(observer);top.Children.Add(reveal);
-        ControlButton("切换观察身份",()=>controller.Send(new("observe",Seat:controller.Observer,Authority:controller.Reveal)));
-        top.Children.Add(logPath);top.Children.Add(authorityLog);
-        ControlButton("保存日志",controller.SaveRecording);
-        ControlButton("打开并重放",()=>controller.Send(new("replay",Recording:Wire.Read<SessionRecording>(File.ReadAllText(controller.LogPath)))));
-        var side=new DockPanel {Width=280};DockPanel.SetDock(status,Dock.Top);side.Children.Add(status);side.Children.Add(new ScrollViewer {Content=actions});
-        var root=new DockPanel();DockPanel.SetDock(top,Dock.Top);DockPanel.SetDock(timeline,Dock.Bottom);DockPanel.SetDock(side,Dock.Right);
-        root.Children.Add(top);root.Children.Add(timeline);root.Children.Add(side);root.Children.Add(Table);Content=root;
+        ControlButton(playback,"暂停",()=>controller.Send(new("pause")),whileBusy:true);
+        ControlButton(playback,"继续",()=>controller.Send(new("resume")));
+        ControlButton(playback,"单步 CPU",()=>controller.Send(new("step",controller.Frame?.Revision ?? -1)));
+        ControlButton(logs,"重放当前日志",()=>controller.Send(new("replay")));
+        ControlButton(debug,"切换观察身份",()=>controller.Send(new("observe",Seat:controller.Observer,Authority:controller.Reveal)));
+        ControlButton(logs,"保存日志",controller.SaveRecording);
+        ControlButton(logs,"打开并重放",()=>controller.Send(new("replay",Recording:Wire.Read<SessionRecording>(File.ReadAllText(controller.LogPath)))));
+        var side=new DockPanel {Width=280};DockPanel.SetDock(status,Avalonia.Controls.Dock.Top);side.Children.Add(status);side.Children.Add(new ScrollViewer {Content=actions});
+        primary.Children.Add(playback);
+        var top=new StackPanel { Spacing=6,Children={primary,new Expander { Header="调试设置与对局记录",
+            HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Stretch,
+            Content=new ScrollViewer {MaxHeight=240,Content=new StackPanel {Spacing=8,Children={debug,logs,timeline}}} }} };
+        var root=new DockPanel();DockPanel.SetDock(top,Avalonia.Controls.Dock.Top);DockPanel.SetDock(side,Avalonia.Controls.Dock.Right);
+        root.Children.Add(top);root.Children.Add(side);root.Children.Add(Table);Content=root;
         start.Click+=async (_,_)=>await controller.Start();stop.Click+=(_,_)=>controller.Stop();
         TableKeyInput.Attach(this,Table.HandleShortcut);
         seed.KeyDown+=async (_,e)=> {if(e.Key==Avalonia.Input.Key.Enter) {e.Handled=true;await controller.Start();}};
@@ -67,9 +76,9 @@ public sealed class PlayPanel : UserControl,IDisposable
         };
         Table.RenderingError+=error=> {controller.Stop();status.Text=error;};
         controller.Changed+=Refresh;Refresh();
-        void ControlButton(string label,Func<Task> action)
+        void ControlButton(WrapPanel group,string label,Func<Task> action,bool whileBusy=false)
         {
-            var button=new Button {Content=label};button.Click+=async (_,_)=> {try {await action();} catch(Exception e) {status.Text=e.Message;}};top.Children.Add(button);
+            var button=new Button {Content=label};button.Click+=async (_,_)=> {try {await action();} catch(Exception e) {status.Text=e.Message;}};group.Children.Add(button);activeControls.Add((button,whileBusy));
         }
     }
     private void Refresh()
@@ -86,6 +95,8 @@ public sealed class PlayPanel : UserControl,IDisposable
         }
         observer.SelectedItem=controller.Observer;reveal.IsChecked=controller.Reveal;
         actions.Children.Clear();start.IsEnabled=!controller.Busy;
+        stop.IsEnabled=controller.Active || controller.Busy;
+        foreach(var (button,whileBusy) in activeControls) button.IsEnabled=controller.Active && (!controller.Busy || whileBusy);
         Table.InputEnabled=controller.CanInput;actions.IsEnabled=!controller.Busy;status.Text=controller.Status;
         var reply=controller.Reply;
         timeline.Text=reply==null?"":controller.AuthorityLog

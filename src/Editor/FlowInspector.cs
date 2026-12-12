@@ -24,10 +24,11 @@ public sealed class FlowInspector : UserControl
         var create = new Button { Content = "创建并关联模板" };
         var discardScript = new Button { Content = "放弃脚本创建" };
         var files = new ScriptFileEditor(scope, "flow.script");
-        var body = new StackPanel { Spacing = 6, Children = { title, naming, new TextBlock { Text = "共享契约属性（JSON；无效输入会保留）" }, properties,
+        var body = new StackPanel { Spacing = 6, Children = { naming, new TextBlock { Text = "共享契约属性（JSON；无效输入会保留）" }, properties,
             new WrapPanel { Children = { apply, discard } }, help, new TextBlock { Text = "节点 Lua 脚本 · 已有文件可在属性中设置 path/entry" }, path,
             new WrapPanel { Children = { role, create, discardScript } }, status, files } };
-        Content = new ScrollViewer { Content = body };
+        var empty = new TextBlock { Text="在画布中选择一个节点或一条连线，即可查看并编辑它的属性。", TextWrapping=TextWrapping.Wrap };
+        Content = new ScrollViewer { Content = new StackPanel {Spacing=12,Children={title,empty,body}} };
         bool loading = false; string? key = null; FlowGraphSnapshot? loaded = null; (string Collection, string Id)? selected = null;
         void Refresh()
         {
@@ -35,9 +36,11 @@ public sealed class FlowInspector : UserControl
             try
             {
                 var previous = selected; selected = documents.Selection; loaded = null; key = null; naming.IsVisible = false;
+                title.Text="属性";body.IsVisible=false;empty.IsVisible=true;
                 if (selected is not { } selection || selection.Collection is not ("flow.node" or "flow.edge")) { properties.Text = ""; properties.IsEnabled = false; create.IsEnabled = false; return; }
                 loaded = flow.Load();
                 if (!(selection.Collection == "flow.node" ? loaded.Model.Definition.Nodes.Any(n => n.Id == selection.Id) : loaded.Model.Definition.Edges.Any(e => e.Id == selection.Id))) return;
+                body.IsVisible=true;empty.IsVisible=false;
                 var draft = flow.Properties(loaded, selection.Collection, selection.Id);
                 key = flow.FormKey(selection.Collection, selection.Id); title.Text = selection.Id;
                 properties.IsEnabled = true; properties.Text = draft.Text;

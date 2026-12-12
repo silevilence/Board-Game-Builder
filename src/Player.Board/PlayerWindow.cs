@@ -47,8 +47,18 @@ public sealed partial class PlayerWindow : Window
         var browse=new Button { Content="选择文件" }; browse.Click+=async (_,_)=>await Browse();
         start.Click+=async (_,_)=>await Start();
         var stop=new Button { Content="结束对局" }; stop.Click+=(_,_)=>Stop();
-        foreach(var control in new Control[] {path,browse,load,new TextBlock {Text=" 真人：",VerticalAlignment=VerticalAlignment.Center},seat,new TextBlock {Text=" 种子：",VerticalAlignment=VerticalAlignment.Center},seed,start,stop}) { control.Margin=new Thickness(3); top.Children.Add(control); }
-        top.Children.Add(mode);top.Children.Add(localHumans);
+        start.Classes.Add("accent");
+        top.ItemSpacing=8;top.LineSpacing=6;
+        var humanLabel=new TextBlock {Text="真人席位",VerticalAlignment=VerticalAlignment.Center};
+        foreach(var control in new Control[] {path,browse,load,mode,humanLabel,seat,localHumans,
+            new TextBlock {Text="随机种子",VerticalAlignment=VerticalAlignment.Center},seed,start,stop}) top.Children.Add(control);
+        void ModeChanged()
+        {
+            humanLabel.IsVisible=mode.SelectedIndex!=3;
+            seat.IsVisible=mode.SelectedIndex==0;
+            localHumans.IsVisible=mode.SelectedIndex is 1 or 2;
+        }
+        mode.SelectionChanged+=(_,_)=>ModeChanged();ModeChanged();
         menuBar.Child=PlayerMenu();
         var root=new DockPanel(); DockPanel.SetDock(menuBar,Dock.Top); DockPanel.SetDock(top,Dock.Top); DockPanel.SetDock(message,Dock.Top); root.Children.Add(menuBar); root.Children.Add(top); root.Children.Add(message); root.Children.Add(play); Content=root;
         SetShell(this.shell);

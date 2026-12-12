@@ -10,20 +10,20 @@ public sealed partial class PlayerWindow
 {
     private Menu PlayerMenu()
     {
-        MenuItem Item(string title,Action action)
-        {var item=new MenuItem {Header=title};item.Click+=(_,_)=>action();return item;}
+        MenuItem Item(string title,Action action,string? shortcut=null)
+        {var item=new MenuItem {Header=title,InputGesture=shortcut==null?null:Avalonia.Input.KeyGesture.Parse(shortcut)};item.Click+=(_,_)=>action();return item;}
         var file=new MenuItem {Header="文件 (_F)",ItemsSource=new object[] {
             Item("加载模块…",()=>_=Browse()),
             Item("联机 / 公共观战…",()=> {if(module!=null)new OnlineSetupWindow(module,path.Text!).Show(this);}),
             Item("显示 / 隐藏加载工具栏",()=>SetShell(shell==PlayerShell.Game?PlayerShell.Tools:PlayerShell.Game)),
             new Separator(),Item("退出",Close)}};
         gameMenu.ItemsSource=new object[] {
-            Item("开局设置…                 F3",()=>_=ShowSettings()),
-            Item("新游戏                       F2",()=>_=HostKey("new-game")),
-            Item("重新开始                 Ctrl+R",()=>_=HostKey("restart")),
+            Item("开局设置…",()=>_=ShowSettings(),"F3"),
+            Item("新游戏",()=>_=HostKey("new-game"),"F2"),
+            Item("重新开始",()=>_=HostKey("restart"),"Ctrl+R"),
             new Separator(),Item("结束对局",Stop)};
-        boardControls=[Item("撤销一步                 Ctrl+Z",()=>board?.HandleShortcut("undo")),
-            Item("提示                             H",()=>board?.HandleShortcut("hint")),
+        boardControls=[Item("撤销一步",()=>board?.HandleShortcut("undo"),"Ctrl+Z"),
+            Item("提示",()=>board?.HandleShortcut("hint"),"H"),
             Item("开启 / 关闭音效",()=>board?.ToggleSound())];
         viewMenu.ItemsSource=new object[] {
             Item("适应窗口",()=> {board?.Fit();localBoard?.Fit();}),

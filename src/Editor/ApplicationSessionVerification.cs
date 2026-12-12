@@ -37,7 +37,7 @@ internal static class ApplicationSessionVerification
                         for(var cycle=0;cycle<2;cycle++)
                         {
                             await app.Reload("play.application");SessionVerification.Select(app,"play.application");
-                            var panel=(FormatPanel)((TabItem)app.Service<WorkspaceShell>("workspace").Tabs.SelectedItem!).Content!;await panel.Ready;
+                            var panel=(FormatPanel)app.Service<WorkspaceShell>("workspace").SelectedPanel!.Content!;await panel.Ready;
                             var view=panel.GetLogicalDescendants().OfType<ApplicationViewport>().Single();
                             await Until(()=>view.Frames>2 || view.Error!=null,"Application viewport failed to render");Check(view.Error==null,view.Error ?? "");
                             Check(ReferenceEquals(instance,sessions.Instance) && sessions.State!.Tick==tick,"Panel rebuilt simulation");

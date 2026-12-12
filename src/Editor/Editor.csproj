@@ -10,6 +10,11 @@
     <ProjectReference Include="../Player.Native.Board/Player.Native.Board.csproj" />
   </ItemGroup>
   <ItemGroup><PackageReference Include="CordiSharp.Plugins.Avalonia" Version="[0.2.0]" /></ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Dock.Avalonia" Version="[12.1.0.6]" />
+    <PackageReference Include="Dock.Model.Avalonia" Version="[12.1.0.6]" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" Version="[12.1.0.6]" />
+  </ItemGroup>
   <Target Name="UseSeparateLuaWorkerDistribution" BeforeTargets="_HandleFileConflictsForPublish">
     <ItemGroup><ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.RelativePath)' == 'Lua.exe' Or '%(ResolvedFileToPublish.RelativePath)' == 'Lua.deps.json' Or '%(ResolvedFileToPublish.RelativePath)' == 'Lua.runtimeconfig.json'" /></ItemGroup>
   </Target>

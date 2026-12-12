@@ -30,7 +30,7 @@ internal static class FlowVerification
                 if (runtimePlugins.ContainsKey("author.flow") || !runtimePlugins.ContainsKey("flow") || app.Catalog.Any(p => p.Id == "flow")) throw new Exception("Flow plugin catalogs are not independent");
                 pluginIdentity = new { author = new { authorPlugin.Id, authorPlugin.Version, authorPlugin.Api, authorPlugin.Provides, authorPlugin.Requires }, runtime = new { id = "flow", version = runtimePlugins["flow"] } };
                 passed.Add("separate-editor-and-runtime-plugin-identities");
-                FormatPanel Wrapper() => (FormatPanel)app.Service<WorkspaceShell>("workspace").Tabs.Items.OfType<TabItem>().Single(t => Equals(t.Tag, "author.flow")).Content!;
+                FormatPanel Wrapper() => (FormatPanel)app.Service<WorkspaceShell>("workspace").Panel("author.flow")!.Content!;
                 async Task Enable() { await app.Enable("author.flow"); await Wrapper().Ready; }
                 async Task Reload() { await app.Reload("author.flow"); await Wrapper().Ready; }
                 // Unload before child initialization has necessarily finished.
@@ -62,7 +62,7 @@ internal static class FlowVerification
                 if (draftFlow.Read().Success) throw new Exception("Invalid output was accepted");
                 documents.Undo();
                 documents.Undo(); await Wrapper().Ready;
-                if (Wrapper().Content is not TextBlock) throw new Exception("Create undo retained flow UI");
+                if (Wrapper().Content is FlowPanel) throw new Exception("Create undo retained flow UI");
                 documents.Redo(); await Wrapper().Ready;
                 documents.Set(ModuleDocument.Open("samples/flow-cards")); await Wrapper().Ready;
                 var commands = app.Service<EditorCommands>("commands"); var sessions = app.Service<BoardSessionController>("board.sessions");
@@ -111,7 +111,7 @@ internal static class FlowVerification
                 documents.DiscardForm(fields);
                 var oldCanvas = Panel().Canvas;
                 documents.Set(ModuleDocument.Create()); await Wrapper().Ready;
-                if (Wrapper().Content is not TextBlock) throw new Exception("Unsupported flow UI retained");
+                if (Wrapper().Content is FlowPanel) throw new Exception("Unsupported flow UI retained");
                 documents.Set(ModuleDocument.Open(saved)); await Wrapper().Ready;
                 if (ReferenceEquals(Panel().Canvas, oldCanvas)) throw new Exception("Format child was reused after unload");
                 documents.Set(ModuleDocument.Open("samples/flow-minimal")); await Wrapper().Ready;
@@ -193,8 +193,8 @@ internal static class FlowVerification
         }
         foreach (var node in graph.Nodes)
         {
-            var button = panel().GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, "+ " + FlowCanvas.KindTitle(node.Kind)));
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var button = panel().GetLogicalDescendants().OfType<Menu>().Single().Items.OfType<MenuItem>().Single().Items.OfType<MenuItem>().Single(b => Equals(b.Header, FlowCanvas.KindTitle(node.Kind)));
+            button.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             var added = flow.Read().Definition.Nodes.Last(); ids[node.Id] = added.Id;
             var index = ids.Count - 1; var point = new FlowPoint(60 + index % 3 * 270, 60 + index / 3 * 170); points[added.Id] = point;
             Press(new(90, 110)); var canvas = panel().Canvas; var destination = new Point(point.X + 30, point.Y + 30);
@@ -240,7 +240,7 @@ internal static class FlowVerification
         if (documents.HasPendingForms || !documents.Current!.Paths.Contains("scripts/entry.lua")) throw new Exception("Script template UI failed");
         var final = flow.Load(); await flow.Update(final, final.Model.Definition, final.Design with { Zoom = .85 });
         await app.Enable("author.layout");
-        var layout = (FormatPanel)app.Service<WorkspaceShell>("workspace").Tabs.Items.OfType<TabItem>().Single(t => Equals(t.Tag, "author.layout")).Content!;
+        var layout = (FormatPanel)app.Service<WorkspaceShell>("workspace").Panel("author.layout")!.Content!;
         await layout.Ready;
         ((Control)layout.Content!).GetLogicalDescendants().OfType<Button>().Single(b => Equals(b.Content, "应用布局")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (documents.Current!.Snapshot().Initial.Layout == null) throw new Exception("Existing layout UI did not apply");

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 using Avalonia.Themes.Fluent;
 using BoardGame.Launcher;
 
@@ -36,33 +37,47 @@ internal sealed class LauncherWindow:Window
 {
     private readonly InstallationRegistry registry=null!;
     private readonly StackPanel installations=new(){Spacing=12};
-    private readonly TextBlock notice=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray};
-    private readonly TextBox location=new(){PlaceholderText="已解压工具包的完整目录",MinWidth=420};
+    private readonly SelectableTextBlock notice=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray};
+    private readonly TextBox location=new(){PlaceholderText="已解压工具包的完整目录",MinWidth=180};
     private readonly Button refresh=new(){Content="校验本地版本"};
     private readonly StackPanel releases=new(){Spacing=12};
-    private readonly TextBlock catalogNotice=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray};
+    private readonly SelectableTextBlock catalogNotice=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray};
     private readonly Button refreshCatalog=new(){Content="刷新 GitHub 版本"};
     private readonly HttpClient http=new(){Timeout=TimeSpan.FromSeconds(45)};
-    private readonly Button cancelInstall=new(){Content="取消安装",IsEnabled=false};
+    private readonly Button cancelInstall=new(){Content="取消安装",IsEnabled=false,IsVisible=false};
     private CancellationTokenSource? installationLifetime;
-    private readonly TextBox projectPath=new(){PlaceholderText="工程目录或 game.start.json",MinWidth=420};
+    private readonly TextBox projectPath=new(){PlaceholderText="工程目录或 game.start.json",MinWidth=180};
     private readonly ComboBox projectVersion=new(){MinWidth=180};
     private readonly TextBox bindingVersion=new(){PlaceholderText="绑定版本，例如 0.2.0",MinWidth=210};
-    private readonly TextBlock projectNotice=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray};
+    private readonly SelectableTextBlock projectNotice=new(){TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray};
     public LauncherWindow()
     {
         Title="Board Game Builder · 版本管理"; Width=1040; Height=720; MinWidth=780; MinHeight=520;
         try { registry=new(Program.Home); }
         catch(Exception e) { Content=new TextBlock { Margin=new Thickness(32),Text="无法读取启动器设置，请保留设置文件并检查：\n"+e.Message,TextWrapping=TextWrapping.Wrap }; return; }
-        var content=new StackPanel { Margin=new Thickness(32),Spacing=20 };
-        content.Children.Add(new TextBlock { Text="BOARD GAME BUILDER",FontSize=12,LetterSpacing=2,Foreground=Brushes.LightSteelBlue });
-        content.Children.Add(new TextBlock { Text="你的引擎版本",FontSize=30,FontWeight=FontWeight.SemiBold });
-        content.Children.Add(new TextBlock { Text="每个版本保留自己的工具、文档和运行依赖。工程保存在你选择的目录。",TextWrapping=TextWrapping.Wrap });
-        var toolbar=new StackPanel { Orientation=Orientation.Horizontal,Spacing=10 };
-        var register=new Button { Content="登记已有工具包" };
-        toolbar.Children.Add(location); toolbar.Children.Add(register); toolbar.Children.Add(refresh); content.Children.Add(toolbar);
-        var import=new Button {Content="导入本地 ZIP"}; var maintenance=new StackPanel {Orientation=Orientation.Horizontal,Spacing=10};
-        maintenance.Children.Add(import);maintenance.Children.Add(cancelInstall);content.Children.Add(maintenance);
+        Background = Brush.Parse("#142231");
+        var content = Page();
+        var projects = Page();
+        var catalog = Page();
+        var tabs = new TabControl { Margin = new(18, 0) };
+        void AddPage(string title, StackPanel body) =>
+            tabs.Items.Add(new TabItem { Header = title, FontSize = 15, Content = new ScrollViewer { Content = body } });
+        AddPage("作者工程", projects);
+        AddPage("已安装版本", content);
+        AddPage("获取版本", catalog);
+        var brand = new StackPanel { Orientation=Orientation.Horizontal, Spacing=12, Margin=new(28,20) };
+        brand.Children.Add(new PathIcon { Width=28, Height=28, Foreground=Brush.Parse("#81DDC7"),
+            Data=StreamGeometry.Parse("M 0,7 L 12,0 24,7 12,14 Z M 0,12 L 12,19 24,12 24,15 12,22 0,15 Z") });
+        brand.Children.Add(new TextBlock { Text="Board Game Builder", FontSize=21, FontWeight=FontWeight.SemiBold });
+        content.Children.Add(Heading("本机工具包"));
+        content.Children.Add(new TextBlock { Text="登记已解压的目录，或从 ZIP 安装一个版本。", TextWrapping=TextWrapping.Wrap });
+        var register=new Button { Content="登记目录" };
+        var folder=new Button { Content="浏览…" };
+        folder.Click+=async(_,_)=> { var result=await StorageProvider.OpenFolderPickerAsync(new(){Title="选择已解压的工具包目录"}); if(result.FirstOrDefault()?.TryGetLocalPath() is {} target)location.Text=target; };
+        content.Children.Add(PathRow(location,folder,register));
+        var import=new Button {Content="导入本地 ZIP"};
+        content.Children.Add(new WrapPanel { ItemSpacing=8, LineSpacing=6, Children={import,refresh} });
+        content.Children.Add(installations);
         cancelInstall.Click+=(_,_)=>installationLifetime?.Cancel();
         import.Click+=async (_,_)=>
         {
@@ -71,15 +86,19 @@ internal sealed class LauncherWindow:Window
             var path=files[0].Path.LocalPath;
             await Install((service,progress,cancellation)=>service.Import(path,path+".sha256",progress,cancellation));
         };
-        content.Children.Add(notice); content.Children.Add(installations);
-        AddProjectControls(content);
-        content.Children.Add(new TextBlock {Text="官方发行版本",FontSize=26});
-        content.Children.Add(refreshCatalog); content.Children.Add(catalogNotice); content.Children.Add(releases);
-        Content=new ScrollViewer { Content=content };
+        AddProjectControls(projects);
+        catalog.Children.Add(Heading("官方发行版本"));
+        catalog.Children.Add(refreshCatalog); catalog.Children.Add(catalogNotice); catalog.Children.Add(releases);
+        var footer = new DockPanel { Margin=new(24,10) };
+        DockPanel.SetDock(cancelInstall,Dock.Right); footer.Children.Add(cancelInstall);
+        footer.Children.Add(new ScrollViewer { MaxHeight=96, Content=notice });
+        var root = new DockPanel();
+        DockPanel.SetDock(brand,Dock.Top); DockPanel.SetDock(footer,Dock.Bottom);
+        root.Children.Add(brand); root.Children.Add(footer); root.Children.Add(tabs); Content=root;
         refresh.Click+=async (_,_)=>await Reload();
         refreshCatalog.Click+=async (_,_)=>await LoadCatalog(true);
         Closed+=(_,_)=> {installationLifetime?.Cancel();http.Dispose();};
-        register.Click+=async (_,_)=> { try { register.IsEnabled=false; await Task.Run(()=>registry.Register(location.Text??"")); await Reload(); } catch(Exception e) { notice.Text=e.Message; } finally { register.IsEnabled=true; } };
+        register.Click+=async (_,_)=> { try { register.IsEnabled=false; var directory=location.Text??""; await Task.Run(()=>registry.Register(directory)); await Reload(); } catch(Exception e) { notice.Text=e.Message; } finally { register.IsEnabled=true; } };
         Opened+=async (_,_)=>
         {
             string? recoveryFailure=null;
@@ -98,27 +117,55 @@ internal sealed class LauncherWindow:Window
                     Directory.CreateDirectory(Path.GetDirectoryName(report)!);
                     using var screenshot=new Avalonia.Media.Imaging.RenderTargetBitmap(new(1040,720));
                     screenshot.Render(this); screenshot.Save(report+".png",Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-                    File.WriteAllText(report,System.Text.Json.JsonSerializer.Serialize(new {success=true,installations=statuses.Count,catalogVersions=releases.Children.Count,settings=registry.Home,states=statuses.Select(s=>s.State)}));
+                    for(var i=0;i<tabs.ItemCount;i++)
+                    {
+                        tabs.SelectedIndex=i;
+                        Width=790;
+                        await Task.Delay(100);
+                        using var page=new Avalonia.Media.Imaging.RenderTargetBitmap(new((int)Bounds.Width,(int)Bounds.Height));
+                        page.Render(this);page.Save(report+"."+i+".png",Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+                    }
+                    File.WriteAllText(report,System.Text.Json.JsonSerializer.Serialize(new {success=true,pages=tabs.ItemCount,installations=statuses.Count,catalogVersions=releases.Children.Count,settings=registry.Home,states=statuses.Select(s=>s.State)}));
                 }
                 catch(Exception e) { File.WriteAllText(report,System.Text.Json.JsonSerializer.Serialize(new {success=false,error=e.ToString()})); }
                 Close();
             }
         };
     }
+    private static StackPanel Page() => new() { Margin=new(12,20), Spacing=14 };
+    private static TextBlock Heading(string title) => new() { Text=title, FontSize=25, FontWeight=FontWeight.SemiBold };
+    private static Grid PathRow(TextBox input, params Button[] buttons)
+    {
+        var row=new Grid { ColumnSpacing=8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star)); row.Children.Add(input);
+        foreach(var button in buttons)
+        {
+            Grid.SetColumn(button,row.ColumnDefinitions.Count);
+            row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto)); row.Children.Add(button);
+        }
+        return row;
+    }
     private void AddProjectControls(StackPanel content)
     {
-        content.Children.Add(new TextBlock {Text="打开作者工程",FontSize=26});
+        content.Children.Add(Heading("打开作者工程"));
+        content.Children.Add(new TextBlock {Text="工程目录或 game.start.json"});
         var browse=new Button {Content="选择工程目录"};
-        var pathRow=new StackPanel {Orientation=Orientation.Horizontal,Spacing=10};pathRow.Children.Add(projectPath);pathRow.Children.Add(browse);content.Children.Add(pathRow);
+        content.Children.Add(PathRow(projectPath,browse));
         browse.Click+=async (_,_)=> {var folders=await StorageProvider.OpenFolderPickerAsync(new(){Title="选择作者工程",AllowMultiple=false});if(folders.Count>0) {projectPath.Text=folders[0].Path.LocalPath;await ProjectAction(false);}};
         var inspect=new Button {Content="查看实际版本"};var open=new Button {Content="打开工程"};
-        var actions=new StackPanel {Orientation=Orientation.Horizontal,Spacing=10};actions.Children.Add(projectVersion);actions.Children.Add(inspect);actions.Children.Add(open);content.Children.Add(actions);
+        void UpdateActions() {open.IsEnabled=inspect.IsEnabled=!string.IsNullOrWhiteSpace(projectPath.Text);}
+        projectPath.TextChanged+=(_,_)=>UpdateActions();UpdateActions();
+        open.Classes.Add("accent");
+        content.Children.Add(new TextBlock { Text="本次使用的引擎版本" });
+        var actions=new WrapPanel {ItemSpacing=10,LineSpacing=6,Children={projectVersion,open,inspect}};content.Children.Add(actions);
+        content.Children.Add(projectNotice);
         inspect.Click+=async (_,_)=>await ProjectAction(false);open.Click+=async (_,_)=>await ProjectAction(true);
         var bind=new Button {Content="保存工程绑定"};var clear=new Button {Content="清除工程绑定"};
-        var binding=new StackPanel {Orientation=Orientation.Horizontal,Spacing=10};binding.Children.Add(bindingVersion);binding.Children.Add(bind);binding.Children.Add(clear);content.Children.Add(binding);
+        var binding=new WrapPanel { ItemSpacing=10,LineSpacing=6,Children={bindingVersion,bind,clear} };
         bind.Click+=async (_,_)=> {try {if(string.IsNullOrWhiteSpace(bindingVersion.Text)) throw new ArgumentException("请填写要绑定的版本；清除请使用独立按钮。");new ProjectVersions(registry).Bind(RequireProject(),bindingVersion.Text);await ProjectAction(false);} catch(Exception e) {projectNotice.Text=e.Message;}};
         clear.Click+=async (_,_)=> {try {new ProjectVersions(registry).Bind(RequireProject(),null);await ProjectAction(false);} catch(Exception e) {projectNotice.Text=e.Message;}};
-        content.Children.Add(new TextBlock {Text="临时选择其他版本只影响本次打开。保存／清除绑定是独立操作；工程兼容检查交给所选 Editor。",TextWrapping=TextWrapping.Wrap});content.Children.Add(projectNotice);
+        content.Children.Add(new Expander { Header="工程的固定版本", HorizontalAlignment=HorizontalAlignment.Stretch,
+            Content=new StackPanel { Spacing=10, Children={new TextBlock { Text="绑定后，下次打开此工程会优先使用这个版本。",TextWrapping=TextWrapping.Wrap },binding} } });
     }
     private string RequireProject()=>string.IsNullOrWhiteSpace(projectPath.Text)?throw new ArgumentException("请先填写工程目录。"):projectPath.Text;
     private async Task ProjectAction(bool open)
@@ -136,7 +183,7 @@ internal sealed class LauncherWindow:Window
     private async Task Install(Func<InstallationService,IProgress<TransferProgress>,CancellationToken,Task<InstallationResult>> action)
     {
         if(installationLifetime!=null) {notice.Text="已有安装操作正在进行。";return;}
-        using var lifetime=new CancellationTokenSource(); installationLifetime=lifetime;cancelInstall.IsEnabled=true;
+        using var lifetime=new CancellationTokenSource(); installationLifetime=lifetime;cancelInstall.IsVisible=cancelInstall.IsEnabled=true;
         var progress=new Progress<TransferProgress>(p=>notice.Text=(p.Stage switch {"download"=>"下载组件","verify"=>"校验文件",_=>"安装版本"})+" · "+(p.DownloadedBytes/1048576d).ToString("F1")+" MiB / "+(p.TotalBytes/1048576d).ToString("F1")+" MiB");
         try
         {
@@ -145,16 +192,16 @@ internal sealed class LauncherWindow:Window
         }
         catch(OperationCanceledException) {notice.Text="安装已取消，原有版本保留。";}
         catch(Exception e) {notice.Text="安装未完成："+e.Message;}
-        finally {installationLifetime=null;cancelInstall.IsEnabled=false;}
+        finally {installationLifetime=null;cancelInstall.IsVisible=cancelInstall.IsEnabled=false;}
     }
     private async Task Maintain(Func<CancellationToken,Task<string>> action)
     {
         if(installationLifetime!=null) {notice.Text="已有安装或维护操作正在进行。";return;}
-        using var lifetime=new CancellationTokenSource();installationLifetime=lifetime;cancelInstall.IsEnabled=true;cancelInstall.Content="取消维护";
+        using var lifetime=new CancellationTokenSource();installationLifetime=lifetime;cancelInstall.IsVisible=cancelInstall.IsEnabled=true;cancelInstall.Content="取消维护";
         try {notice.Text="正在检查运行占用和共享引用…";var message=await Task.Run(()=>action(lifetime.Token));await Reload();await LoadCatalog(false);notice.Text=message;}
         catch(OperationCanceledException) {notice.Text="维护已取消。";}
         catch(Exception e) {notice.Text="维护未完成："+e.Message;}
-        finally {installationLifetime=null;cancelInstall.IsEnabled=false;cancelInstall.Content="取消安装";}
+        finally {installationLifetime=null;cancelInstall.IsVisible=cancelInstall.IsEnabled=false;cancelInstall.Content="取消安装";}
     }
     private async Task LoadCatalog(bool online)
     {
@@ -190,6 +237,17 @@ internal sealed class LauncherWindow:Window
         catch(Exception e) {catalogNotice.Text="版本列表不可用："+e.Message;}
         finally {refreshCatalog.IsEnabled=true;}
     }
+    private async Task<bool> ConfirmRemoval(string version,bool managed)
+    {
+        var verb=managed?"卸载":"移除登记";
+        var dialog=new Window { Title=verb+" V"+version, Width=400,SizeToContent=SizeToContent.Height,WindowStartupLocation=WindowStartupLocation.CenterOwner };
+        var cancel=new Button {Content="取消",IsCancel=true};var confirm=new Button {Content=verb};
+        cancel.Click+=(_,_)=>dialog.Close(false); confirm.Click+=(_,_)=>dialog.Close(true);
+        dialog.Content=new StackPanel {Margin=new(24),Spacing=16,Children={
+            new TextBlock {Text=managed?$"卸载 V{version} 并移除其安装目录？":$"移除 V{version} 的登记？原工具包目录会保留。",TextWrapping=TextWrapping.Wrap},
+            new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=8,Children={cancel,confirm}}}};
+        return await dialog.ShowDialog<bool>(this);
+    }
     private async Task Reload()
     {
         refresh.IsEnabled=false; notice.Text="正在核对版本清单和文件…";
@@ -206,21 +264,21 @@ internal sealed class LauncherWindow:Window
                 row.Children.Add(new TextBlock { Text=(item.Installation.Mode switch { "standalone"=>"私有运行时", "slim"=>"系统运行时", _=>"旧完整包" })+"  ·  "+(item.State switch { "available"=>"可用", "missing"=>"目录缺失", _=>"需要修复" }),Foreground=item.State=="available"?Brushes.LightGreen:Brushes.Orange });
                 row.Children.Add(new TextBlock { Text=item.Installation.Directory,TextWrapping=TextWrapping.Wrap,Foreground=Brushes.LightGray });
                 if(item.Diagnostic!=null) row.Children.Add(new TextBlock { Text=item.Diagnostic,TextWrapping=TextWrapping.Wrap,Foreground=Brushes.Orange });
-                var choose=new Button { Content="设为默认版本",IsEnabled=item.State=="available" };
+                var choose=new Button { Content="设为默认版本",IsEnabled=item.State=="available" && settings.DefaultVersion!=item.Installation.Version };
                 choose.Click+=async (_,_)=> { try { choose.IsEnabled=false; await Task.Run(()=>registry.SetDefault(item.Installation.Version)); await Reload(); } catch(Exception e) { notice.Text=e.Message; } finally { choose.IsEnabled=true; } };
-                var actions=new StackPanel {Orientation=Orientation.Horizontal,Spacing=8};actions.Children.Add(choose);row.Children.Add(actions);
+                var actions=new WrapPanel {ItemSpacing=8,LineSpacing=6};actions.Children.Add(choose);row.Children.Add(actions);
                 installations.Children.Add(new Border { Padding=new Thickness(20),Background=new SolidColorBrush(Color.Parse("#202832")),CornerRadius=new CornerRadius(10),Child=row });
                 var runtime=new Button {Content="查看实际运行时"};
                 runtime.Click+=async (_,_)=> {try {runtime.IsEnabled=false; var resolution=await Task.Run(()=>RuntimePolicy.Inspect(registry,item.Installation.Version)); notice.Text="V"+resolution.Version+" · "+resolution.Mode+"\n"+string.Join("\n",resolution.Programs.SelectMany(p=>p.Frameworks).Distinct().Select(f=>f.Framework+" "+f.ActualVersion+" · "+f.Policy+" · "+f.Location));} catch(Exception e) {notice.Text=e.Message;} finally {runtime.IsEnabled=true;} };
                 actions.Children.Add(runtime);
-                var launch=new Button {Content="启动 Editor",IsEnabled=item.State=="available"};
-                launch.Click+=async (_,_)=> {try {launch.IsEnabled=false;using var process=await Task.Run(()=>new ToolExecution(registry).Start(item.Installation.Version,"editor",[]));notice.Text="已启动 V"+item.Installation.Version+"，进程 "+process.Id;} catch(Exception e) {notice.Text=e.Message;} finally {launch.IsEnabled=true;} };actions.Children.Add(launch);
+                var launch=new Button {Content="启动编辑器",IsEnabled=item.State=="available"};
+                launch.Click+=async (_,_)=> {try {launch.IsEnabled=false;using var process=await Task.Run(()=>new ToolExecution(registry).Start(item.Installation.Version,"editor",[]));notice.Text="已启动 V"+item.Installation.Version+"，进程 "+process.Id;} catch(Exception e) {notice.Text=e.Message;} finally {launch.IsEnabled=true;} };launch.Classes.Add("accent");actions.Children.Insert(0,launch);
                 var repair=new Button {Content="修复",IsEnabled=item.Installation.Managed&&item.Installation.Mode!="legacy"};
                 repair.Click+=async (_,_)=>await Maintain(async cancellation=> {var result=await new InstallationRepair(registry,http).Repair(item.Installation.Version,cancellation:cancellation);return "已修复 "+string.Join("、",result.Versions.Select(v=>"V"+v))+"，替换 "+result.ReplacedObjects+" 个共享对象。";});actions.Children.Add(repair);
                 var remove=new Button {Content=item.Installation.Managed?"卸载":"移除登记"};
-                remove.Click+=async (_,_)=>await Maintain(async cancellation=> {var result=await new InstallationMaintenance(registry).Uninstall(item.Installation.Version,cancellation);return "V"+result.Version+(result.DirectoryRemoved?" 已卸载。":" 已取消登记，原目录保留。")+(result.ChooseDefault?"请重新选择默认版本。":"");});actions.Children.Add(remove);
+                remove.Click+=async (_,_)=> { if (!await ConfirmRemoval(item.Installation.Version,item.Installation.Managed)) return; await Maintain(async cancellation=> {var result=await new InstallationMaintenance(registry).Uninstall(item.Installation.Version,cancellation);return "V"+result.Version+(result.DirectoryRemoved?" 已卸载。":" 已取消登记，原目录保留。")+(result.ChooseDefault?"请重新选择默认版本。":"");}); };actions.Children.Add(remove);
             }
-            notice.Text=status.Count==0?"还没有登记的引擎。可先解压官方工具包，再填写目录进行登记。":"已校验 "+status.Count+" 个版本。设置保存在 "+registry.Home;
+            notice.Text=status.Count==0?"还没有可用版本。到“获取版本”下载安装，或在“已安装版本”登记已有工具包。":"已校验 "+status.Count+" 个版本。设置保存在 "+registry.Home;
             if(status.Count>0&&settings.DefaultVersion==null) notice.Text+="。请重新选择默认版本。";
         }
         catch(Exception e) { notice.Text="无法读取安装登记："+e.Message; }

@@ -23,11 +23,11 @@ internal sealed class OnlineSetupWindow : Window
     public OnlineSetupWindow(LoadedModule module,string location)
     {
         original=module;this.location=location;
-        Title="连接权威服务器";Width=510;SizeToContent=SizeToContent.Height;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        Title="加入联机房间";Width=510;SizeToContent=SizeToContent.Height;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var panel=new StackPanel {Margin=new Thickness(24),Spacing=12};
         panel.Children.Add(new TextBlock {Text="联机 / 公共观战",FontSize=24});
         void Field(string label,Control control) {panel.Children.Add(new TextBlock {Text=label});panel.Children.Add(control);}
-        Field("服务器地址",server);Field("房间密钥",key);Field("证书指纹（系统信任的 HTTPS 证书可留空）",certificate);
+        Field("服务器地址",server);Field("房间密钥",key);
         var choices=GamePresets.Choices(module);
         preset.ItemsSource=choices.Keys.ToArray();preset.SelectedItem=GamePresets.Selected(module);
         if(choices.Count>0) Field("与服务器一致的游戏配置 / 人数",preset);
@@ -45,8 +45,10 @@ internal sealed class OnlineSetupWindow : Window
         panel.Children.Add(inspect);
         panel.Children.Add(new TextBlock {Text="服务器控制人数、种子和 CPU。关闭联机窗口视为暂时断线，可重新连接恢复；主动离开会按服务器策略结束对局。",TextWrapping=TextWrapping.Wrap});
         panel.Children.Add(status);
-        panel.Children.Add(fresh);
+        panel.Children.Add(new Expander { Header="证书与恢复身份",HorizontalAlignment=HorizontalAlignment.Stretch,
+            Content=new StackPanel {Spacing=8,Children={new TextBlock {Text="测试证书指纹（使用系统信任证书时留空）"},certificate,fresh}} });
         var connect=new Button {Content="加入 / 恢复连接",HorizontalAlignment=HorizontalAlignment.Stretch};
+        connect.Classes.Add("accent");
         connect.Click+=async (_,_)=>await Run(async ()=>
         {
             var connection=Connection();var loaded=await LoadModule();if(closed) return;

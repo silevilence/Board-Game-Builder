@@ -16,7 +16,7 @@ internal static class M3Verification
                 await host.Ready;await host.Application.Enable("author.runtime.board");await host.Application.Enable("author.module");var app=host.Application;
                 async Task ReadyPanels()
                 {
-                    foreach(var panel in app.Service<WorkspaceShell>("workspace").Tabs.Items.OfType<TabItem>().Select(t=>t.Content).OfType<FormatPanel>()) await panel.Ready;
+                    foreach(var panel in app.Service<WorkspaceShell>("workspace").Panels.Select(t=>t.Content).OfType<FormatPanel>()) await panel.Ready;
                 }
                 async Task Enable(string id) {await app.Enable(id);await ReadyPanels();}
                 async Task Reload(string id) {await app.Reload(id);await ReadyPanels();}
@@ -49,7 +49,7 @@ internal static class M3Verification
                     if(docs.Current!.Snapshot().Resources!.Images.Count!=4) throw new Exception("Image UI import failed");
                     if(cycle==2)
                     {
-                        app.Service<WorkspaceShell>("workspace").Tabs.SelectedItem=app.Service<WorkspaceShell>("workspace").Tabs.Items.OfType<TabItem>().Single(t=>Equals(t.Tag,"author.images"));
+                        app.Service<WorkspaceShell>("workspace").ShowPanel("author.images");
                         await Task.Delay(150);
                         using var screenshot=new RenderTargetBitmap(new(1400,900));screenshot.Render(host.Window);screenshot.Save(output+".png",PngBitmapEncoderOptions.Default);
                     }
@@ -78,7 +78,7 @@ internal static class M3Verification
                     await Reload("author.print");await commands.Execute("print.preview");
                     if(cycle==0)
                     {
-                        app.Service<WorkspaceShell>("workspace").Tabs.SelectedItem=app.Service<WorkspaceShell>("workspace").Tabs.Items.OfType<TabItem>().Single(t=>Equals(t.Tag,"author.print"));await Task.Delay(150);
+                        app.Service<WorkspaceShell>("workspace").ShowPanel("author.print");await Task.Delay(150);
                         using var screenshot=new RenderTargetBitmap(new(1400,900));screenshot.Render(host.Window);screenshot.Save(output+".print.png",PngBitmapEncoderOptions.Default);
                     }
                     await commands.Execute("print.export");if(!File.Exists(pdf)) throw new Exception("PDF UI export failed");pdfs.Add(pdf);

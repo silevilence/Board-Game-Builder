@@ -7,10 +7,10 @@ public sealed class AuthorPanel : UserControl
 {
     private readonly EditorPluginScope context;
     private readonly DocumentWorkspace workspace;
-    private readonly ComboBox collection=new() {ItemsSource=new[]{"entities","prototypes"},SelectedIndex=0,Width=120};
-    private readonly ComboBox entity=new() {Width=160};
-    private readonly TextBox id=new() {PlaceholderText="新标识",Width=130};
-    private readonly TextBox type=new() {Text="properties",Width=130};
+    private readonly ComboBox collection=new() {ItemsSource=new[]{"entities","prototypes"},SelectedIndex=0};
+    private readonly ComboBox entity=new();
+    private readonly TextBox id=new() {PlaceholderText="新标识"};
+    private readonly TextBox type=new() {Text="properties"};
     private readonly TextBox yaml=new() {AcceptsReturn=true,TextWrapping=Avalonia.Media.TextWrapping.NoWrap};
     private readonly TextBlock message=new() {TextWrapping=Avalonia.Media.TextWrapping.Wrap};
     private bool loading;
@@ -18,20 +18,37 @@ public sealed class AuthorPanel : UserControl
     public AuthorPanel(EditorPluginScope context)
     {
         this.context=context;workspace=context.Service<DocumentWorkspace>("documents");
+        collection.ItemTemplate=new Avalonia.Controls.Templates.FuncDataTemplate<string>((value,_)=>new TextBlock {Text=value=="entities"?"实体":"原型"});
         type.Text=workspace.ViewState.GetValueOrDefault("component.type","properties");
         yaml.PropertyChanged+=(_,e)=> {if(e.Property==TextBox.TextProperty && !loading && formKey!=null) workspace.EditForm(formKey,yaml.Text ?? "");};
-        var buttons=new WrapPanel();foreach(var c in new Control[]{collection,entity,id,type}) buttons.Children.Add(c);
-        Button("创建原型",()=>Authoring.CreatePrototype(Document,id.Text ?? "",entity.SelectedItem as string));
-        Button("实例化原型",()=>Authoring.Instantiate(Document,entity.SelectedItem as string ?? "",id.Text ?? ""));
-        Button("读取组件 / 放弃此草稿",()=> {if(formKey!=null) workspace.DiscardForm(formKey);LoadComponent();});
-        Button("应用组件覆盖",()=>
+        var fields=new StackPanel {Spacing=8,Margin=new(12)};
+        void Field(string label,Control input)
+        {
+            input.HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Stretch;
+            fields.Children.Add(new StackPanel {Spacing=3,Children={new TextBlock {Text=label,FontSize=12},input}});
+        }
+        Field("对象类型",collection);
+        Field("对象",entity);
+        Field("组件类型",type);
+        yaml.MinHeight=90;
+        yaml.FontFamily=Avalonia.Media.FontFamily.Parse("Consolas");
+        Field("组件内容 · YAML",yaml);
+        var edits=new WrapPanel();
+        Button(edits,"应用组件覆盖",()=>
         {
             var data=AuthorConfiguration.FromYaml(yaml.Text ?? "");
             workspace.ApplyForm(formKey ?? throw new InvalidOperationException("请选择组件"),doc=>Authoring.SetComponent(doc,Collection,Identity,type.Text ?? "",data));
-        });
-        Button("校验配置",()=> {_=Document.Snapshot();});
-        var panel=new DockPanel {Margin=new Thickness(10)};DockPanel.SetDock(buttons,Dock.Top);DockPanel.SetDock(message,Dock.Bottom);
-        panel.Children.Add(buttons);panel.Children.Add(message);panel.Children.Add(new ScrollViewer {Content=yaml});Content=panel;
+        }).Classes.Add("accent");
+        Button(edits,"读取组件 / 放弃此草稿",()=> {if(formKey!=null) workspace.DiscardForm(formKey);LoadComponent();});
+        Button(edits,"校验配置",()=> {_=Document.Snapshot();});
+        fields.Children.Add(edits);
+        var create=new WrapPanel();
+        Button(create,"创建原型",()=>Authoring.CreatePrototype(Document,id.Text ?? "",Collection=="entities"?entity.SelectedItem as string:null));
+        Button(create,"实例化原型",()=>Authoring.Instantiate(Document,entity.SelectedItem as string ?? "",id.Text ?? ""));
+        fields.Children.Add(new Expander {Header="原型与实例",HorizontalAlignment=Avalonia.Layout.HorizontalAlignment.Stretch,
+            Content=new StackPanel {Spacing=6,Children={new TextBlock {Text="新标识"},id,create}}});
+        fields.Children.Add(message);
+        Content=new ScrollViewer {Content=fields};
         collection.SelectionChanged+=(_,_)=> {if(!loading) Refresh();};
         entity.SelectionChanged+=(_,_)=> {if(!loading && entity.SelectedItem is string selected) {workspace.Select(Collection,selected);LoadComponent();}};
         type.PropertyChanged+=(_,e)=> {if(e.Property==TextBox.TextProperty) {workspace.ViewState["component.type"]=type.Text ?? "";LoadComponent();}};
@@ -41,10 +58,10 @@ public sealed class AuthorPanel : UserControl
             loading=true;collection.SelectedItem=selected.Collection;loading=false;Refresh();
         }
         workspace.SelectionChanged+=Selected;context.Own(new Cleanup(()=>workspace.SelectionChanged-=Selected));context.OnDocumentChanged(Refresh);Selected();Refresh();
-        void Button(string label,Action action)
+        Button Button(Panel buttons,string label,Action action)
         {
-            var button=new Button {Content=label,Margin=new Thickness(3)};
-            button.Click+=(_,_)=> {try {action();message.Text="已应用；实例只覆盖所填字段，原型的其他字段更新会传播。可撤销。";} catch(Exception e) {message.Text=e.Message;}};buttons.Children.Add(button);
+            var button=new Button {Content=label};
+            button.Click+=(_,_)=> {try {action();message.Text=label switch { "校验配置"=>"配置校验通过。", "读取组件 / 放弃此草稿"=>"已重新读取组件。", _=>label+"已完成，可撤销。" };} catch(Exception e) {message.Text=e.Message;}};buttons.Children.Add(button);return button;
         }
     }
     private ModuleDocument Document=>context.Document ?? throw new InvalidOperationException("请打开模块");
@@ -56,7 +73,7 @@ public sealed class AuthorPanel : UserControl
         try
         {
             var selected=workspace.Selection is {} selection && selection.Collection==Collection?selection.Id:entity.SelectedItem as string;
-            entity.ItemsSource=(context.Document?.Configuration[Collection] as System.Text.Json.Nodes.JsonArray ?? []).Select(e=>e!["id"]!.GetValue<string>()).ToArray();entity.SelectedItem=selected;
+            entity.ItemsSource=(context.Document?.Configuration[Collection] as System.Text.Json.Nodes.JsonArray ?? []).Select(e=>e!["id"]!.GetValue<string>()).ToArray();entity.SelectedItem=selected; if(entity.SelectedIndex<0 && entity.ItemCount>0) entity.SelectedIndex=0;
         }
         catch(Exception e) {message.Text=e.Message;}
         finally {loading=false;}

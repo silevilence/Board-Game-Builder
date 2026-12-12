@@ -12,10 +12,10 @@ public sealed class EditorHost
     public Task Ready { get; private set; }=Task.CompletedTask;
     private bool closing;
     private bool checkingClose;
-    public EditorHost(string? initial=null,bool baseOnly=false)
+    public EditorHost(string? initial=null,bool baseOnly=false,string? layoutPath=null)
     {
         Window.Content=new TextBlock {Text="正在加载编辑器…"};
-        Window.Opened+=(_,_)=>Ready=Start(initial,baseOnly);
+        Window.Opened+=(_,_)=>Ready=Start(initial,baseOnly,layoutPath);
         Window.Closing+=async (_,e)=>
         {
             if(closing) return;
@@ -27,16 +27,17 @@ public sealed class EditorHost
             finally {checkingClose=false;}
         };
     }
-    private async Task Start(string? initial,bool baseOnly)
+    private async Task Start(string? initial,bool baseOnly,string? layoutPath)
     {
         try
         {
             await Application.Root.Plugin(typeof(AvaloniaUIService));
-            BuiltinPlugins.Install(Application,Window);
+            BuiltinPlugins.Install(Application,Window,layoutPath);
             foreach(var plugin in Application.Catalog.Where(p=>p.Required)) await Application.Enable(plugin.Id);
             Application.Service<DocumentWorkspace>("documents").Set(initial==null?ModuleDocument.Create():ModuleDocument.Open(initial));
             if(!baseOnly) foreach(var plugin in Application.Catalog.Where(p=>!p.Required))
                 try {await Application.Enable(plugin.Id);} catch(Exception error) {Application.Service<WorkspaceShell>("workspace").Report(plugin.Id+": "+error.Message);}
+            Application.Service<WorkspaceShell>("workspace").StartLayout();
         }
         catch(Exception error)
         {

@@ -58,15 +58,24 @@ internal sealed class GameSetupWindow : Window
                 finally {loading=false;Preset.IsEnabled=true;}
             };
         }
-        panel.Children.Add(new TextBlock {Text="种子"});panel.Children.Add(Seed);
+
         panel.Children.Add(new TextBlock {Text="本地模式"});panel.Children.Add(Mode);
-        panel.Children.Add(new TextBlock {Text="真人席位（未勾选的席位由 CPU 控制）"});
+        var seatsTitle=new TextBlock { Text="真人席位（其他席位由 CPU 控制）" };panel.Children.Add(seatsTitle);
         panel.Children.Add(seatsPanel);BuildSeats(current.Humans);
-        panel.Children.Add(new TextBlock {Text="热座交接时先移开视线，再由下一位玩家接手。同屏模式下，各玩家能旁观彼此画面。",TextWrapping=TextWrapping.Wrap});
+        var modeHint=new TextBlock {TextWrapping=TextWrapping.Wrap};
+        panel.Children.Add(modeHint);
+        void UpdateMode()
+        {
+            seatsTitle.IsVisible=seatsPanel.IsVisible=Mode.SelectedIndex!=3;
+            modeHint.Text=Mode.SelectedIndex switch { 0=>"选择一个你要控制的席位。",1=>"轮到下一位玩家时，交接屏会遮住上一位的画面。",
+                2=>"每位玩家有自己的视角，同一屏幕上的玩家可以看到彼此的画面。",_=>"所有席位由 CPU 控制，你可以观看整场对局。" };
+        }
+        Mode.SelectionChanged+=(_,_)=>UpdateMode();UpdateMode();
+        panel.Children.Add(new TextBlock {Text="随机种子（相同种子可重现开局）"});panel.Children.Add(Seed);
         panel.Children.Add(error);
         var buttons=new StackPanel {Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Spacing=10};
-        var cancel=new Button {Content="取消"};cancel.Click+=(_,_)=>Close();
-        var start=new Button {Content="开始新对局"};start.Click+=(_,_)=>Confirm();
+        var cancel=new Button {Content="取消",IsCancel=true};cancel.Click+=(_,_)=>Close();
+        var start=new Button {Content="开始新对局",IsDefault=true};start.Classes.Add("accent");start.Click+=(_,_)=>Confirm();
         buttons.Children.Add(cancel);buttons.Children.Add(start);panel.Children.Add(buttons);
         Content=new ScrollViewer {Content=panel,MaxHeight=700};
     }

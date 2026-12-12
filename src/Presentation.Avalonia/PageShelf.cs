@@ -39,6 +39,9 @@ public class PageShelf : UserControl,IDisposable
         }
         DockPanel.SetDock(tabs,Dock.Top);root.Children.Add(tabs);
         var navigation=new DockPanel{Margin=new Thickness(4,6)};
+        Avalonia.Automation.AutomationProperties.SetName(previous,"上一页");ToolTip.SetTip(previous,"上一页");
+        Avalonia.Automation.AutomationProperties.SetName(next,"下一页");ToolTip.SetTip(next,"下一页");
+        title.VerticalAlignment=Avalonia.Layout.VerticalAlignment.Center;title.Margin=new(8,0);
         previous.Click+=(_,_)=>Turn(-1);next.Click+=(_,_)=>Turn(1);
         DockPanel.SetDock(previous,Dock.Left);DockPanel.SetDock(next,Dock.Right);
         navigation.Children.Add(previous);navigation.Children.Add(next);navigation.Children.Add(title);

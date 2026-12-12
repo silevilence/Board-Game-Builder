@@ -5,14 +5,15 @@ namespace BoardGame.Editor;
 
 public static class BuiltinPlugins
 {
-    public static void Install(EditorApplication app,Window window)
+    public static void Install(EditorApplication app,Window window,string? layoutPath=null)
     {
         app.Install(new("base.workspace",1,["workspace","panels"],[],scope=>
         {
-            var shell=new WorkspaceShell();window.Content=shell;
+            var shell=new WorkspaceShell(window,layoutPath);window.Content=shell;
             scope.Provide("workspace",shell);
-            scope.Provide("panels",new PanelContributions(app.Root.Get<AvaloniaUIService>("avalonia")!));
-            scope.Own(new Cleanup(()=>window.Content=null));
+            scope.Provide("panels",new PanelContributions(app.Root.Get<AvaloniaUIService>("avalonia")!,shell));
+            scope.Own(app.BeforeShutdown(()=>{ shell.SaveLayout();return Task.FromResult(true); }));
+            scope.Own(new Cleanup(()=>{shell.Dispose();window.Content=null;}));
         },true));
         app.Install(new("base.commands",1,["commands","contributions"],["workspace"],scope=>
         {
@@ -20,7 +21,7 @@ public static class BuiltinPlugins
             scope.Provide("contributions",new EditorContributions());
             scope.Own(new CommandSurface(window,scope.Service<WorkspaceShell>("workspace"),commands));
         },true));
-        app.Install(new("base.documents",1,["documents"],["workspace","commands"],scope=>DocumentPlugin.Activate(app,window,scope),true));
+        app.Install(new("base.documents",1,["documents"],["workspace","commands","panels"],scope=>DocumentPlugin.Activate(app,window,scope),true));
         app.Install(new("author.runtime.board",1,[],["documents","runtime.catalog"],scope=>
         {
             scope.Own(scope.Service<DocumentWorkspace>("documents").Runtimes.Register(new BoardGame.Authoring.BoardAuthorRuntime()));
@@ -38,7 +39,7 @@ public static class BuiltinPlugins
         {
             scope.Provide("author.workspace",new AuthorWorkspaceService(scope.Service<DocumentWorkspace>("documents"),
                 async action=>await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(action)));
-            scope.Service<PanelContributions>("panels").Register(scope,"author.workspace","外部编辑与连接",()=>new AuthorWorkspacePanel(scope));
+            scope.Service<PanelContributions>("panels").Register(scope,"author.workspace","外部编辑与连接",()=>new ScrollViewer { Content=new AuthorWorkspacePanel(scope) });
         }));
         app.Install(new("author.connection",1,[],["author.workspace","documents"],scope=>
         {
@@ -154,7 +155,7 @@ public static class BuiltinPlugins
         }));
         Panel("author.resources","资源树",scope=>new ResourcePanel(scope));
         Panel("author.yaml","模块 YAML",scope=>new ConfigurationPanel(scope,yaml:true));
-        Panel("author.prototypes","原型与实例",scope=>new AuthorPanel(scope));
+        Panel("author.prototypes","对象属性",scope=>new AuthorPanel(scope));
         Panel("author.media","媒介组件",scope=>new MediaInspector(scope));
         Panel("author.turns","席位与阶段",scope=>new TurnPanel(scope));
         Panel("author.extensions","WASM 媒介",scope=>new ExtensionPanel(scope));
@@ -200,11 +201,16 @@ public static class BuiltinPlugins
                 list.Children.Clear();
                 foreach(var state in app.States)
                 {
-                    var row=new StackPanel {Orientation=Avalonia.Layout.Orientation.Horizontal,Spacing=10};
-                    row.Children.Add(new TextBlock {Text=$"{state.Id} · {state.Status} · {state.Reason} {app.BlockedReason(state.Id)}",Width=650});
+                    var row=new Grid {ColumnDefinitions=new("*,Auto"),ColumnSpacing=12};
+                    var actions=new WrapPanel {VerticalAlignment=Avalonia.Layout.VerticalAlignment.Center};
+                    Grid.SetColumn(actions,1);row.Children.Add(actions);
+                    var stateText=state.Status switch {EditorPluginStatus.Enabled=>"已启用",EditorPluginStatus.Disabled=>"已停用",EditorPluginStatus.Waiting=>"等待依赖",_=>"加载失败"};
+                    var reason=app.BlockedReason(state.Id) ?? state.Reason;
+                    row.Children.Add(new StackPanel {Children={new TextBlock {Text=state.Id,FontWeight=Avalonia.Media.FontWeight.SemiBold},
+                        new TextBlock {Text=stateText+(string.IsNullOrWhiteSpace(reason)?"":" · "+reason),TextWrapping=Avalonia.Media.TextWrapping.Wrap,Opacity=.8}}});
                     foreach(var (title,action) in new (string,Func<Task>)[] {("启用",()=>app.Enable(state.Id)),("停用",()=>app.Disable(state.Id)),("重载",()=>app.Reload(state.Id))})
                     {
-                        var button=new Button {Content=title};button.Click+=async (_,_)=> {try {await action();} catch(Exception e) {scope.Service<WorkspaceShell>("workspace").Report(e.Message);}};row.Children.Add(button);
+                        var button=new Button {Content=title,IsEnabled=title switch {"启用"=>state.Status!=EditorPluginStatus.Enabled,"停用"=>state.Status==EditorPluginStatus.Enabled && !app.Catalog.Single(p=>p.Id==state.Id).Required,_=>!app.Catalog.Single(p=>p.Id==state.Id).Required}};button.Click+=async (_,_)=> {try {await action();} catch(Exception e) {scope.Service<WorkspaceShell>("workspace").Report(e.Message);}};actions.Children.Add(button);
                     }
                     list.Children.Add(row);
                 }
@@ -215,10 +221,10 @@ public static class BuiltinPlugins
             var load=new Button {Content="加载程序集"};var unload=new Button {Content="卸载程序集"};
             load.Click+=async (_,_)=> {try {await scope.Service<EditorAssemblies>("assemblies").Load(path.Text ?? "");} catch(Exception e) {scope.Service<WorkspaceShell>("workspace").Report(e.Message);}};
             unload.Click+=async (_,_)=> {try {await scope.Service<EditorAssemblies>("assemblies").Unload(identity.Text ?? "");scope.Service<WorkspaceShell>("workspace").Report("程序集已回收");} catch(Exception e) {scope.Service<WorkspaceShell>("workspace").Report(e.Message);}};
-            var panel=new DockPanel();var top=new WrapPanel {Children={path,load,identity,unload}};DockPanel.SetDock(top,Dock.Top);panel.Children.Add(top);panel.Children.Add(new ScrollViewer {Content=list});
+            var panel=new DockPanel();var top=new WrapPanel {Children={path,load,identity,unload}};DockPanel.SetDock(top,Avalonia.Controls.Dock.Top);panel.Children.Add(top);panel.Children.Add(new ScrollViewer {Content=list});
             scope.Service<PanelContributions>("panels").Register(scope,"base.plugins","插件管理",()=>panel);
         },true));
         app.Install(new("base.settings",1,[],["panels"],scope=>
-            scope.Service<PanelContributions>("panels").Register(scope,"base.settings","设置",()=>new TextBlock {Text="编辑器：Avalonia 12.1.1 / CordiSharp 0.2.0\n视口：MonoGame WindowsDX\n工作区：功能标签页；原生视口区域遵守 airspace 限制。"}),true));
+            scope.Service<PanelContributions>("panels").Register(scope,"base.settings","关于编辑器",()=>new StackPanel {Spacing=10,Margin=new(16),Children={new TextBlock {Text="Board Game Builder",FontSize=24,FontWeight=Avalonia.Media.FontWeight.SemiBold},new TextBlock {Text="编辑器版本 "+typeof(EditorHost).Assembly.GetName().Version?.ToString(3)},new TextBlock {Text="界面框架  Avalonia "+typeof(Control).Assembly.GetName().Version?.ToString(3)}}}),true));
     }
 }

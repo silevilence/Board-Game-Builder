@@ -17,7 +17,7 @@ public sealed class NativeBoardWindow : Window
     private readonly GameContent content;
     private readonly GraphicsConfiguration graphics;
     private readonly BoardApplication board;
-    private readonly StackPanel actions=new(){Orientation=Avalonia.Layout.Orientation.Horizontal,Spacing=8};
+    private readonly WrapPanel actions=new(){ItemSpacing=8,LineSpacing=6};
     private readonly TextBlock status=new(){TextWrapping=Avalonia.Media.TextWrapping.Wrap};
     private readonly ContentControl surface=new();
     private readonly DispatcherTimer refresh=new(){Interval=TimeSpan.FromMilliseconds(33)};
@@ -43,7 +43,7 @@ public sealed class NativeBoardWindow : Window
         board=new(sessionId:catalog.Content.Plugins.Single(p=>selected.Contains(p.Id) && p.Provides.Contains("session")).Id);
         var restart=new Button{Content="重新开局"};restart.Click+=async(_,_)=>await Restart();
         var record=new Button{Content="保存并校验记录"};record.Click+=async(_,_)=>await SaveRecording();
-        var top=new StackPanel{Margin=new(12),Spacing=8,Children={new StackPanel{Orientation=Avalonia.Layout.Orientation.Horizontal,Spacing=8,Children={restart,record}},status,actions}};
+        var top=new StackPanel{Margin=new(12),Spacing=8,Children={new StackPanel{Orientation=Avalonia.Layout.Orientation.Horizontal,Spacing=8,Children={restart,record}},status,new ScrollViewer {MaxHeight=150,Content=actions}}};
         var layout=new DockPanel();DockPanel.SetDock(top,Dock.Top);layout.Children.Add(top);layout.Children.Add(surface);Content=layout;
         Opened+=async(_,_)=>await Restart();
         refresh.Tick+=(_,_)=>Refresh();

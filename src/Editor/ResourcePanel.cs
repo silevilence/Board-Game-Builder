@@ -7,24 +7,60 @@ public sealed class ResourcePanel : UserControl
 {
     public ResourcePanel(EditorPluginScope scope)
     {
-        var tree=new TreeView();Content=tree;
+        var tree=new TreeView();
+        Content=tree;
         var documents=scope.Service<DocumentWorkspace>("documents");
+        var nodes=new Dictionary<(string,string),TreeViewItem>();
+        void SyncSelection()
+        {
+            if(documents.Selection is {} selected && nodes.TryGetValue(selected,out var node))
+                tree.SelectedItem=node;
+        }
         void Refresh()
         {
-            tree.Items.Clear();if(documents.Current is not {} doc) return;
-            var files=new TreeViewItem {Header="模块文件",IsExpanded=true};
-            foreach(var path in doc.Paths) files.Items.Add(new TreeViewItem {Header=path});tree.Items.Add(files);
-            if(!doc.SupportsAuthorCapability(BoardGame.Authoring.GameAuthorFormats.BoardModel)) return;
-            foreach(var group in new[]{"resources","entities","prototypes"})
+            var doc=documents.Current;
+            if(doc==null){tree.Items.Clear();nodes.Clear();return;}
+            var board=doc.SupportsAuthorCapability(BoardGame.Authoring.GameAuthorFormats.BoardModel);
+            Update("模块文件",doc.Paths.Select(p=>(p,(string?)null)),null);
+            foreach(var (key,title) in new[]{("resources","资源"),("entities","实体"),("prototypes","原型")})
             {
-                var branch=new TreeViewItem {Header=group,IsExpanded=true};
-                if(doc.Configuration[group] is JsonArray array) foreach(var item in array)
-                {var id=item!["id"]!.GetValue<string>();branch.Items.Add(new TreeViewItem {Header=id,Tag=(group,id)});}
-                if(doc.Configuration[group] is JsonObject map) foreach(var item in map) branch.Items.Add(new TreeViewItem {Header=item.Key+" → "+item.Value});
-                tree.Items.Add(branch);
+                IEnumerable<(string,string?)> rows=board ? doc.Configuration[key] switch
+                {
+                    JsonArray array=>array.Select(item=>item!["id"]!.GetValue<string>()).Select(id=>(id,(string?)id)),
+                    JsonObject map=>map.Select(item=>(item.Key+" → "+item.Value,(string?)null)),
+                    _=>[]
+                } : [];
+                Update(title,rows,key);
             }
+            SyncSelection();
         }
-        tree.SelectionChanged+=(_,_)=> {if(tree.SelectedItem is TreeViewItem {Tag:ValueTuple<string,string> selected}) documents.Select(selected.Item1,selected.Item2);};
+        void Update(string title,IEnumerable<(string Label,string? Id)> values,string? key)
+        {
+            var group=tree.Items.OfType<TreeViewItem>().FirstOrDefault(x=>Equals(x.Header,title));
+            var rows=values.ToArray();
+            if(group==null)
+            {
+                if(rows.Length==0)return;
+                group=new TreeViewItem {Header=title,IsExpanded=true};
+                tree.Items.Add(group);
+            }
+            if(group.Items.OfType<TreeViewItem>().Select(x=>x.Header).SequenceEqual(rows.Select(x=>x.Label)))return;
+            foreach(var old in group.Items.OfType<TreeViewItem>())
+                if(old.Tag is ValueTuple<string,string> tag)nodes.Remove(tag);
+            group.Items.Clear();
+            foreach(var (label,id) in rows)
+            {
+                var node=new TreeViewItem {Header=label};
+                if(key!=null && id!=null){node.Tag=(key,id);nodes[(key,id)]=node;}
+                group.Items.Add(node);
+            }
+            if(rows.Length==0)tree.Items.Remove(group);
+        }
+        tree.SelectionChanged+=(_,_)=>{
+            if(tree.SelectedItem is TreeViewItem {Tag:ValueTuple<string,string> selected})documents.Select(selected.Item1,selected.Item2);
+        };
+        documents.SelectionChanged+=SyncSelection;
+        scope.Own(new Cleanup(()=>documents.SelectionChanged-=SyncSelection));
         scope.OnDocumentChanged(Refresh);Refresh();
     }
 }
