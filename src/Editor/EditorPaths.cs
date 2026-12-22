@@ -1,7 +1,10 @@
 namespace BoardGame.Editor;
 internal static class EditorPaths
 {
-    public static string DebugPlayer => ProductPath("debug-player/Player.exe", "src/Player/bin/Release/net10.0-windows/Player.exe");
+    // A source-built editor can use a separately published debug host without a toolkit installation.
+    public static string DebugPlayer => Environment.GetEnvironmentVariable("BGB_DEBUG_PLAYER") is { Length: > 0 } path
+        && Path.IsPathFullyQualified(path) ? path
+        : ProductPath("debug-player/Player.exe", "src/Player/bin/Release/net10.0-windows/Player.exe");
     public static string ReleasePlayer => ProductPath("player", "artifacts/player-release-m25");
     private static string ProductPath(string relative,string development)
     {

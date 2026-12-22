@@ -4,4 +4,5 @@
     <ProjectReference Include="../../src/Rendering.WindowsDX/Rendering.WindowsDX.csproj" />
     <ProjectReference Include="../../src/Rendering.Avalonia/Rendering.Avalonia.csproj" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../Rendering.Graphics/LayerChecks.cs" Link="LayerChecks.cs" /></ItemGroup>
 </Project>

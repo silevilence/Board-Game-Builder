@@ -10,4 +10,5 @@
   <Target Name="CheckPatchedMonoGame" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(MSBuildProjectDirectory)/../../artifacts/native-aot/monogame/MonoGame.Framework.dll')">
     <Error Text="Build the pinned GL dependency first: pwsh -NoProfile -File third_party/MonoGame/build-patched.ps1" />
   </Target>
+  <ItemGroup><Compile Include="../Rendering.MonoGame/*.cs" Link="Layers/%(Filename)%(Extension)" /></ItemGroup>
 </Project>

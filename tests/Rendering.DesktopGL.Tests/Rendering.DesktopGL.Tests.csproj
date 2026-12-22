@@ -8,4 +8,5 @@
     <Content Include="../../samples/poker-uno/assets/cards.png" Link="assets/cards.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../samples/cursed-investigators/assets/fonts/noto-sans-cjk-sc/NotoSansCJKsc-Regular.otf" Link="assets/font.otf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../Rendering.Graphics/LayerChecks.cs" Link="LayerChecks.cs" /></ItemGroup>
 </Project>

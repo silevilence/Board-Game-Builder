@@ -54,8 +54,24 @@ public sealed class ApplicationWindow : Window
             if(closing)return;
             var description=Instance.Service<IApplicationView>(ApplicationViewPlugin.Capability).Description;
             Title=title ?? description.Title;
+            if (description.StartAtCanvasSize && WindowState == WindowState.Normal)
+            {
+                var area = Screens.ScreenFromWindow(this)?.WorkingArea;
+                var scale = area is { } screen
+                    ? Math.Min(1, Math.Min(screen.Width / RenderScaling * .95 / description.Width,
+                        screen.Height / RenderScaling * .89 / description.Height)) : 1;
+                Width = description.Width * scale;
+                Height = description.Height * scale;
+                if (area is { } work) Position = new(work.X + (work.Width - (int)(Width * RenderScaling)) / 2,
+                    work.Y + (work.Height - (int)(Height * RenderScaling)) / 2);
+            }
             Viewport=new(graphics,Instance);
             Viewport.ApplicationError+=ShowError;
+            if (description.Input.HasFlag(ViewInputOptions.Keyboard))
+            {
+                Viewport.Loaded += (_, _) => Viewport.FocusKeyboard();
+                Activated += (_, _) => Viewport.FocusKeyboard();
+            }
             Content=Viewport;Pump=new(Instance.Driver);
             _=Observe(Pump);
         }

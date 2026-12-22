@@ -8,12 +8,14 @@ using BoardGame.Rendering;
 using BoardGame.Resources;
 using BoardGame.Runtime;
 
+Probe.Offscreen = args.Contains("--offscreen");
 Probe.Output=Path.GetFullPath(args.Length>0?args[0]:".scratch/application-loop/windowsdx-contract.json");
 AppBuilder.Configure<Probe>().UsePlatformDetect().StartWithClassicDesktopLifetime([]);
 return Probe.Failed?1:0;
 
 public sealed class Probe : Avalonia.Application
 {
+    public static bool Offscreen;
     public static string Output="";public static bool Failed;
     public override void OnFrameworkInitializationCompleted()
     {
@@ -21,6 +23,11 @@ public sealed class Probe : Avalonia.Application
         {
             var panel=new Grid {ColumnDefinitions=new("*,*")};
             var window=new Window {Title="Rendering contract verification",Width=900,Height=500,Content=panel};
+            if (Offscreen)
+            {
+                window.Position = new(-4000, -2500);
+                window.ShowActivated = window.ShowInTaskbar = false;
+            }
             desktop.MainWindow=window;window.Opened+=async(_,_)=>await Run(window,panel);
         }
         base.OnFrameworkInitializationCompleted();
@@ -44,14 +51,18 @@ public sealed class Probe : Avalonia.Application
             ["font.otf"]=File.ReadAllBytes("samples/cursed-investigators/assets/fonts/noto-sans-cjk-sc/NotoSansCJKsc-Regular.otf")
         };
         var assets=new AssetSet(files,new Dictionary<string,ImageReference>{{"single",new("image.png")},{"rotated",new("image.png",2,2,140,190,true,10,15,220,170)}},new Dictionary<string,string>(),new("font.otf","license"));
+        var layers = new Dictionary<PlatformViewport, LayerChecks>();
         PlatformViewport Create(int column)
         {
             var view=new PlatformViewport(configuration) {MapKey=(key,_,_)=>key==0x41?"a":null};Grid.SetColumn(view,column);
+            var checks = new LayerChecks();
+            layers.Add(view, checks);
             view.Paint=draw=>
             {
                 draw.ConfigureResources(assets);draw.Box(new(5,5,200,200),new(30,90,120));
                 draw.Text("中文视口 / 旋转裁剪",10,10,new(255,255,255),20);
                 draw.Image("single",assets,new(10,50,180,100));draw.Image("rotated",assets,new(200,50,90,120));
+                checks.Draw(draw);
             };
             panel.Children.Add(view);return view;
         }
@@ -68,12 +79,17 @@ public sealed class Probe : Avalonia.Application
             SendMessage(one.NativeHandle,0x201,0,point);SendMessage(one.NativeHandle,0x202,0,point);
             SendMessage(one.NativeHandle,0x100,0x41,0);SendMessage(one.NativeHandle,0x8,0,0);
             Check(input.Contains("down") && input.Contains("up") && input.Contains("a") && input.Contains("cancel"),"Native mouse/key/focus input missing");
+            LayerChecks.VerifyInput(one, one.NativeHandle);
             Directory.CreateDirectory(Path.GetDirectoryName(Output)!);
             for(var cycle=0;cycle<3;cycle++)
             {
                 var before=one.Frames;window.Width+=35;window.Height+=20;one.ChangeZoom(1.1f);await Drawn(one,before+2);
                 var image=Path.ChangeExtension(Output,$".{cycle}.png");one.SaveImage(image);screenshots.Add(image);
-                using(var bitmap=SkiaSharp.SKBitmap.Decode(image))Check(bitmap.Width>100 && bitmap.Height>100,"Capture invalid");
+                using (var bitmap = SkiaSharp.SKBitmap.Decode(image))
+                {
+                    Check(bitmap.Width > 100 && bitmap.Height > 100, "Capture invalid");
+                    layers[one].Verify(one, bitmap);
+                }
                 one.Dispose();panel.Children.Remove(one);await one.Shutdown;
                 Check(WindowsDxBackend.LiveDevices==1 && WindowsDxBackend.LiveBackends==1,"Closing one viewport released sibling/backend");
                 one=Create(0);await Drawn(one);Check(one.CachedImages==1 && two.CachedImages==1,"Texture caches lost or shared");

@@ -5,10 +5,16 @@ using Microsoft.Xna.Framework.Graphics;
 using Drawing = System.Drawing;
 namespace BoardGame.Rendering;
 
-public sealed class WindowsDraw2D : IDraw2D, IDisposable
+public sealed class WindowsDraw2D : IDraw2D, IDrawLayers, IDisposable
 {
     private readonly GraphicsDevice device;
     private readonly SpriteBatch batch;
+    private LayerRenderer? layers;
+    private Matrix transform;
+    public void Layer(DrawRect destination, CanvasTexture image) =>
+        (layers ??= new(device, batch)).Layer(destination, image, transform);
+    public void Scene(DrawRect destination, MeshScene scene) =>
+        (layers ??= new(device, batch)).Scene(destination, scene, transform);
     private readonly Texture2D pixel;
     private readonly Dictionary<string, Texture2D> labels = [];
     private readonly Dictionary<string,Texture2D> images=[];
@@ -28,7 +34,8 @@ public sealed class WindowsDraw2D : IDraw2D, IDisposable
         // Dynamic score/resource labels must not disappear once a long game fills the cache.
         // Retire textures between batches, never while SpriteBatch still references them.
         if(labels.Count>=192) {foreach(var label in labels.Values) label.Dispose();labels.Clear();}
-        batch.Begin(blendState:BlendState.NonPremultiplied,transformMatrix: Matrix.CreateScale(zoom)*Matrix.CreateTranslation(x,y,0));
+        transform = Matrix.CreateScale(zoom)*Matrix.CreateTranslation(x,y,0);
+        batch.Begin(blendState:BlendState.NonPremultiplied,transformMatrix: transform);
     }
     public void Box(Rectangle bounds, Color color) => batch.Draw(pixel,bounds,color);
     public void Line(Vector2 from,Vector2 to,Color color) => batch.Draw(pixel,from,null,color,MathF.Atan2(to.Y-from.Y,to.X-from.X),Vector2.Zero,new Vector2(Vector2.Distance(from,to),1),SpriteEffects.None,0);
@@ -62,7 +69,7 @@ public sealed class WindowsDraw2D : IDraw2D, IDisposable
         }
         batch.Draw(texture,new Vector2(x,y),color);
     }
-    public void End() => batch.End();
+    public void End() { batch.End(); layers?.EndFrame(); }
     public void Image(string id,AssetSet resources,Rectangle bounds,bool trimTransparent=false,float rotation=0)
     {
         var reference=resources.GetImage(id);var bytes=resources.GetFile(reference.Resource);
@@ -98,5 +105,5 @@ public sealed class WindowsDraw2D : IDraw2D, IDisposable
     void IDraw2D.Text(string text,int x,int y,DrawColor color,int size)=>Text(text,x,y,Convert(color),size);
     void IDraw2D.Image(string name,AssetSet assets,DrawRect bounds,bool trimTransparent,float rotation)=>Image(name,assets,new(bounds.X,bounds.Y,bounds.Width,bounds.Height),trimTransparent,rotation);
     private static Color Convert(DrawColor color)=>new(color.R,color.G,color.B,color.A);
-    public void Dispose() { foreach(var t in labels.Values.Concat(images.Values)) t.Dispose(); labels.Clear(); images.Clear(); imageContent.Clear(); packagedFont.Dispose(); pixel.Dispose(); batch.Dispose(); }
+    public void Dispose() { foreach(var t in labels.Values.Concat(images.Values)) t.Dispose(); labels.Clear(); images.Clear(); imageContent.Clear(); layers?.Dispose(); packagedFont.Dispose(); pixel.Dispose(); batch.Dispose(); }
 }

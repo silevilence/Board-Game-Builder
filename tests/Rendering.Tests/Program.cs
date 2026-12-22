@@ -12,6 +12,16 @@ static RuntimeStartup Startup(params RuntimePluginDefinition[] plugins)=>new(1,"
     plugins.Select(p=>new RuntimePluginSelection(p.Id,p.Version,p.Api,JsonSerializer.SerializeToElement(new{}))).ToList());
 foreach(var assembly in new[]{typeof(IDraw2D).Assembly,typeof(RenderingHost).Assembly})
     Check(!assembly.GetReferencedAssemblies().Any(a=>a.Name is "Kernel.Abstractions" or "Kernel" or "Runtime" or "MonoGame.Framework" or "Avalonia.Base"),"Rendering contracts depend on board/platform implementation");
+Reject(() => new CanvasTexture(0, 1, _ => { }), "width");
+Reject(() => new CanvasTexture(1, 4097, _ => { }), "height");
+Reject(() => new MeshPart([], DrawColor.White), "triangle list");
+Reject(() => new MeshPart([default, default], DrawColor.White), "triangle list");
+var source = new MeshVertex[3];
+var triangle = new MeshPart(source, DrawColor.White, gloss: 2);
+source[0] = new(System.Numerics.Vector3.One, default, default);
+Check(triangle.Vertices.Span[0] == default && triangle.Gloss == 1, "Mesh must own its vertices and clamp gloss");
+var description = new ApplicationViewDescription("Legacy", 100, 100, DrawColor.White);
+Check(description.Input == ViewInputOptions.None && !description.StartAtCanvasSize, "Unexpected input opt-in");
 using var thread=new GraphicsThread();
 var provider=new Backend();
 var plugin=RenderingPlugin.Backend(provider.Descriptor,()=>provider);
@@ -34,6 +44,7 @@ thread.Invoke(()=>
     first=backend.CreateViewport(new(1,100,100));second=backend.CreateViewport(new(2,200,100,2));
     first.Render(frame,draw=>
     {
+        Check(draw is not IDrawLayers, "Host advertised layers on a 2D-only backend");
         stale=draw;draw.ConfigureResources(AssetSet.Empty);draw.Box(new(1,2,3,4),new(255,0,0));
         Reject(()=>first.Render(frame,_=>{}),"reentry");
         Reject(()=>first.Dispose(),"during a frame");

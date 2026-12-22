@@ -33,7 +33,7 @@ public sealed class DesktopGlBackend : IRenderBackend
             if(NativeGl.SDL_InitSubSystem(0x20)!=0)throw new InvalidOperationException(NativeGl.Error);
             try
             {
-                foreach(var attribute in new[]{(0,8),(1,8),(2,8),(3,8),(5,1),(6,0),(7,0),(17,2),(18,1)})
+                foreach(var attribute in new[]{(0,8),(1,8),(2,8),(3,8),(5,1),(6,24),(7,0),(17,2),(18,1)})
                     if(NativeGl.SDL_GL_SetAttribute(attribute.Item1,attribute.Item2)!=0)throw new InvalidOperationException(NativeGl.Error);
             }
             catch{NativeGl.SDL_QuitSubSystem(0x20);throw;}
@@ -75,7 +75,7 @@ public sealed class DesktopGlBackend : IRenderBackend
                 NativeGl.SDL_ShowWindow(window);
                 device=new(GraphicsAdapter.FromSdlWindow(window),GraphicsProfile.Reach,new PresentationParameters
                 {DeviceWindowHandle=window,BackBufferWidth=target.Width,BackBufferHeight=target.Height,
-                    DepthStencilFormat=DepthFormat.None,PresentationInterval=PresentInterval.Immediate});
+                    DepthStencilFormat=DepthFormat.Depth24,PresentationInterval=PresentInterval.Immediate});
                 device.MakeCurrent();drawing=new(device);LiveDevices++;counted=true;
             }
             catch{Dispose();throw;}
@@ -100,7 +100,7 @@ public sealed class DesktopGlBackend : IRenderBackend
         public void Capture(DrawFrame frame,Action<IDraw2D> draw,Stream png)
         {
             Check();device!.MakeCurrent();
-            using var image=new RenderTarget2D(device,target.Width,target.Height);
+            using var image=new RenderTarget2D(device,target.Width,target.Height,false,SurfaceFormat.Color,DepthFormat.Depth24);
             try{device.SetRenderTarget(image);Draw(frame,draw);}
             finally{device.SetRenderTarget(null);}
             image.SaveAsPng(png,target.Width,target.Height);

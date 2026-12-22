@@ -49,6 +49,8 @@ public class PlatformViewport : NativeControlHost, IDisposable
     public Func<float,float,bool>? UsesSecondaryPointer { get; set; }
     public event Action<string>? KeyPressed;
     public event Action<string,bool>? KeyChanged;
+    public bool RouteWheelToView { get; set; }
+    public bool FixedCanvas { get; set; }
     private bool panning;
     private bool releasingCapture;
     private long lastClick;
@@ -131,7 +133,26 @@ public class PlatformViewport : NativeControlHost, IDisposable
     private void RootWheel(object? sender,PointerWheelEventArgs e)
     {
         var point=e.GetPosition(this);
-        if(point.X>=0 && point.Y>=0 && point.X<Bounds.Width && point.Y<Bounds.Height) { ChangeZoom(e.Delta.Y>0?1.1f:1/1.1f); e.Handled=true; }
+        if(point.X>=0 && point.Y>=0 && point.X<Bounds.Width && point.Y<Bounds.Height && e.Delta.Y != 0)
+        {
+            var scale = inputRoot?.RenderScaling ?? 1;
+            Wheel((float)(point.X * scale), (float)(point.Y * scale), e.Delta.Y);
+            e.Handled = true;
+        }
+    }
+    private void Wheel(float x, float y, double delta)
+    {
+        if (delta == 0) return;
+        if (RouteWheelToView)
+            Input?.Invoke(delta > 0 ? "wheel-up" : "wheel-down", (x - PanX) / Zoom, (y - PanY) / Zoom);
+        else if (!FixedCanvas) ChangeZoom(delta > 0 ? 1.1f : 1 / 1.1f);
+    }
+    internal void FocusKeyboard()
+    {
+        // Only the active, single-view window may opt into keyboard input before a mouse click.
+        if (disposed || handle == 0 || inputRoot is not Window { IsActive: true }) return;
+        Focus();
+        SetFocus(handle);
     }
     public void ChangeZoom(float factor) {autoFit=false; Zoom=Math.Clamp(Zoom*factor,.35f,3f);}
     public void ResetClickSequence() { lastClick=0; clickCandidate=false; }
@@ -214,7 +235,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
             if(autoFit)
             {
                 Zoom=Math.Max(.1f,Math.Min(width/canvasWidth,height/canvasHeight));
-                PanX=(width-canvasWidth*Zoom)/2; PanY=0;
+                PanX=(width-canvasWidth*Zoom)/2; PanY=FixedCanvas?(height-canvasHeight*Zoom)/2:0;
             }
             var now=clock.Elapsed;surface!.Render(Frame(),context=>drawing.Present(context,()=>renderScope.Render(now-lastFrame)));lastFrame=now;Frames++;Error=null;
         }
@@ -237,17 +258,21 @@ public class PlatformViewport : NativeControlHost, IDisposable
                 else lastClick=0;
                 clickCandidate=false; Input?.Invoke("up",(x-PanX)/Zoom,(y-PanY)/Zoom); ReleasePointer(); return 0;
             case 0x204: case 0x207:
+                if (FixedCanvas && (message == 0x207 || UsesSecondaryPointer == null)) return 0;
                 Focus(); SetFocus(hwnd); SetCapture(hwnd); lastClick=0; clickCandidate=false;
-                panning=message==0x207 || UsesSecondaryPointer?.Invoke((x-PanX)/Zoom,(y-PanY)/Zoom)!=true; lastX=x; lastY=y;
+                panning=!FixedCanvas && (message==0x207 || UsesSecondaryPointer?.Invoke((x-PanX)/Zoom,(y-PanY)/Zoom)!=true); lastX=x; lastY=y;
                 Input?.Invoke(panning?"cancel":"right-down",(x-PanX)/Zoom,(y-PanY)/Zoom); return 0;
             case 0x205: case 0x208:
+                if (FixedCanvas && (message == 0x208 || UsesSecondaryPointer == null)) return 0;
                 panning=false; Input?.Invoke("right-up",(x-PanX)/Zoom,(y-PanY)/Zoom); ReleasePointer(); return 0;
             case 0x200:
                 if (panning) { autoFit=false; PanX += x-lastX; PanY += y-lastY; lastX=x; lastY=y; }
                 if(Math.Abs(x-downX)+Math.Abs(y-downY)>8*Zoom) clickCandidate=false;
                 Input?.Invoke("move", (x-PanX)/Zoom, (y-PanY)/Zoom); return 0;
             case 0x20A:
-                ChangeZoom((short)((ulong)w >> 16) > 0 ? 1.1f : 1/1.1f); return 0;
+                var client = new Point { X = (int)x, Y = (int)y };
+                if (ScreenToClient(hwnd, ref client)) Wheel(client.X, client.Y, (short)((ulong)w >> 16));
+                return 0;
             case 0x100: case 0x104:
                 var key=MapKey?.Invoke((int)w,(GetKeyState(0x11)&0x8000)!=0,(GetKeyState(0x12)&0x8000)!=0);
                 if(key!=null) { if(((long)l & (1L<<30))==0) {KeyPressed?.Invoke(key);KeyChanged?.Invoke(key,true);} return 0; }
@@ -270,6 +295,8 @@ public class PlatformViewport : NativeControlHost, IDisposable
         Input?.Invoke("cancel",0,0);
     }
     private void ReleasePointer() { releasingCapture=true; try {ReleaseCapture();} finally {releasingCapture=false;} }
+    [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
+    [DllImport("user32.dll")] private static extern bool ScreenToClient(nint window, ref Point point);
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern nint CreateWindowEx(int ex, string cls, string title, int style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
     [DllImport("user32.dll")] private static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);

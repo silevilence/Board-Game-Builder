@@ -61,7 +61,7 @@ public sealed class RenderViewport : IDisposable
         {
             void Invoke(IDraw2D context)
             {
-                var lease=new DrawingLease(this,context);
+                DrawingLease lease = context is IDrawLayers layers ? new LayerLease(this, context, layers) : new DrawingLease(this, context);
                 try {draw(lease);}finally {lease.Active=false;}
             }
             if(png==null)surface.Render(frame,Invoke);else surface.Capture(frame,Invoke,png);
@@ -74,10 +74,16 @@ public sealed class RenderViewport : IDisposable
         if(Rendering)throw new InvalidOperationException("Cannot release viewport during a frame");
         disposed=true;owner.Removed(this);surface.Dispose();
     }
-    private sealed class DrawingLease(RenderViewport viewport,IDraw2D draw) : IDraw2D
+    private sealed class LayerLease(RenderViewport viewport, IDraw2D draw, IDrawLayers layers)
+        : DrawingLease(viewport, draw), IDrawLayers
+    {
+        public void Layer(DrawRect destination, CanvasTexture image) { Check(); layers.Layer(destination, image); }
+        public void Scene(DrawRect destination, MeshScene scene) { Check(); layers.Scene(destination, scene); }
+    }
+    private class DrawingLease(RenderViewport viewport,IDraw2D draw) : IDraw2D
     {
         internal bool Active=true;
-        private void Check() {viewport.Check();if(!Active)throw new InvalidOperationException("Drawing context expired");}
+        protected void Check() {viewport.Check();if(!Active)throw new InvalidOperationException("Drawing context expired");}
         public void ConfigureResources(AssetSet resources) {Check();draw.ConfigureResources(resources);}
         public void Box(DrawRect bounds,DrawColor color) {Check();draw.Box(bounds,color);}
         public void Line(DrawPoint from,DrawPoint to,DrawColor color) {Check();draw.Line(from,to,color);}

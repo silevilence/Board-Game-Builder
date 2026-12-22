@@ -2,7 +2,14 @@ using BoardGame.Runtime;
 
 namespace BoardGame.Rendering;
 
-public sealed record ApplicationViewDescription(string Title,float Width,float Height,DrawColor Background);
+[Flags]
+public enum ViewInputOptions { None = 0, SecondaryButton = 1, Wheel = 2, Keyboard = 4, FixedCanvas = 8 }
+
+public sealed record ApplicationViewDescription(string Title,float Width,float Height,DrawColor Background)
+{
+    public ViewInputOptions Input { get; init; }
+    public bool StartAtCanvasSize { get; init; }
+}
 public sealed record ViewInput(string Kind,ReadOnlyMemory<byte> Data);
 public interface IApplicationView
 {

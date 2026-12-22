@@ -28,7 +28,7 @@ public sealed class WindowsDxBackend : IRenderBackend
             device=new GraphicsDevice(GraphicsAdapter.DefaultAdapter,GraphicsProfile.Reach,new PresentationParameters
             {
                 DeviceWindowHandle=target.Handle,BackBufferWidth=target.Width,BackBufferHeight=target.Height,
-                BackBufferFormat=SurfaceFormat.Color,DepthStencilFormat=DepthFormat.None,
+                BackBufferFormat=SurfaceFormat.Color,DepthStencilFormat=DepthFormat.Depth24,
                 IsFullScreen=false,PresentationInterval=PresentInterval.Immediate
             });
             try {drawing=new WindowsDraw2D(device);LiveDevices++;}
@@ -43,7 +43,7 @@ public sealed class WindowsDxBackend : IRenderBackend
         public void Render(DrawFrame frame,Action<IDraw2D> draw) {Draw(frame,draw);device.Present();}
         public void Capture(DrawFrame frame,Action<IDraw2D> draw,Stream png)
         {
-            using var image=new RenderTarget2D(device,target.Width,target.Height);
+            using var image=new RenderTarget2D(device,target.Width,target.Height,false,SurfaceFormat.Color,DepthFormat.Depth24);
             try {device.SetRenderTarget(image);Draw(frame,draw);}
             finally {device.SetRenderTarget(null);}
             image.SaveAsPng(png,target.Width,target.Height);

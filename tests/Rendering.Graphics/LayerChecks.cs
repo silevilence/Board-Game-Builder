@@ -1,0 +1,105 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using BoardGame.Rendering;
+using SkiaSharp;
+
+// Run on both real devices. No game or board-specific content is involved.
+internal sealed class LayerChecks
+{
+    private readonly CanvasTexture layer;
+    private readonly MeshScene scene;
+    private IVectorCanvas? canvas;
+    private IDrawLayers? lease;
+    private int paints;
+    private int frames;
+
+    public LayerChecks()
+    {
+        layer = new(64, 64, c =>
+        {
+            canvas = c;
+            paints++;
+            c.Save();
+            c.Clip(0, 0, 32, 64);
+            c.Rect(0, 0, 64, 64, new(228, 30, 40));
+            c.Restore();
+            c.Oval(40, 16, 16, 16, DrawColor.White);
+            c.Image("""<svg viewBox="0 0 20 10"><path d="M0 0H20V10H0Z" fill="#ffde12"/></svg>"""u8, 44, 0, 20, 16, contain: true);
+            c.Text("A", 48, 36, 11, DrawColor.White, TextAnchor.Center);
+            if (c.Measure("A", 11) <= 0) throw new Exception("Missing font metrics");
+        });
+        MeshPart Triangle(float z, DrawColor color, CanvasTexture? texture = null) => new(
+        [
+            new(new(-1, -1, z), Vector3.UnitZ, new(0, 1)),
+            new(new(0, 1, z), Vector3.UnitZ, new(.5f, 0)),
+            new(new(1, -1, z), Vector3.UnitZ, new(1, 1))
+        ], color, texture);
+        var green = new CanvasTexture(32, 32, c => c.Rect(0, 0, 32, 32, new(20, 225, 42)));
+        // Submit the far triangle last. With no depth attachment the centre would be blue.
+        scene = new([Triangle(.2f, DrawColor.White, green), Triangle(.8f, new(0, 0, 255))],
+            Matrix4x4.Identity, Matrix4x4.Identity, Matrix4x4.Identity, -Vector3.UnitZ, 1);
+    }
+    public void Draw(IDraw2D drawing)
+    {
+        frames++;
+        lease = drawing as IDrawLayers ?? throw new Exception("Layer capability missing");
+        lease.Layer(new(20, 220, 64, 64), layer);
+        lease.Scene(new(104, 220, 64, 64), scene);
+        drawing.Box(new(185, 230, 20, 20), new(30, 70, 235));
+    }
+
+    public void Verify(PlatformViewport view, SKBitmap bitmap)
+    {
+        if (paints < 1 || paints >= frames) throw new Exception("Unchanged textures were not cached");
+        SKColor At(int x, int y) => bitmap.GetPixel((int)(view.PanX + x * view.Zoom), (int)(view.PanY + y * view.Zoom));
+        if (At(30, 248) is not { Red: > 195, Green: < 70 } || At(59, 227).Red > 120 ||
+            At(74, 228) is not { Red: > 200, Green: > 180, Blue: < 70 } || At(74, 221).Red > 120 ||
+            At(136, 252) is not { Green: > 175, Blue: < 90 } || At(195, 240).Blue < 185)
+            throw new Exception($"Bad layer, clip, scene depth or sprite state: {At(30,248)} {At(59,227)} {At(136,252)} {At(195,240)}");
+        try { canvas!.Rect(0, 0, 1, 1, DrawColor.Black); throw new Exception("Canvas escaped callback"); }
+        catch (ObjectDisposedException) { }
+        try { lease!.Layer(new(0, 0, 1, 1), layer); throw new Exception("Layer lease escaped frame"); }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("expired")) { }
+    }
+
+    public static void VerifyInput(PlatformViewport view, nint input)
+    {
+        var pos = new System.Drawing.Point(53, 73);
+        if (!ClientToScreen(view.NativeHandle, ref pos)) throw new Exception("ClientToScreen failed");
+        var zoom = view.Zoom;
+        List<(string Kind, float X, float Y)> received = [];
+        void Record(string kind, float x, float y) => received.Add((kind, x, y));
+        view.Input += Record;
+        // Unconfigured views retain host zoom and panning, with no secondary pointer delivered.
+        SendMessage(input, 0x20A, 120 << 16, (pos.Y << 16) | (pos.X & 0xffff));
+        if (view.Zoom <= zoom || received.Any(e => e.Kind.StartsWith("wheel")))
+            throw new Exception("Default wheel routing failed");
+        view.ChangeZoom(1 / 1.1f);
+        var pan = (view.PanX, view.PanY);
+        SendMessage(input, 0x204, 0, (73 << 16) | 53);
+        SendMessage(input, 0x200, 0, (81 << 16) | 64);
+        SendMessage(input, 0x205, 0, (81 << 16) | 64);
+        if (view.PanX != pan.PanX + 11 || view.PanY != pan.PanY + 8 || received.Any(e => e.Kind == "right-down"))
+            throw new Exception("Default secondary drag routing failed");
+        received.Clear();
+        zoom = view.Zoom;
+        pan = (view.PanX, view.PanY);
+        view.FixedCanvas = view.RouteWheelToView = true;
+        view.UsesSecondaryPointer = (_, _) => true;
+        SendMessage(input, 0x204, 0, (73 << 16) | 53);
+        SendMessage(input, 0x200, 0, (41 << 16) | 76);
+        SendMessage(input, 0x205, 0, (41 << 16) | 76);
+        SendMessage(input, 0x20A, 120 << 16, (pos.Y << 16) | (pos.X & 0xffff));
+        view.Input -= Record;
+        view.FixedCanvas = view.RouteWheelToView = false;
+        view.UsesSecondaryPointer = null;
+        if (!received.Any(e => e.Kind == "right-down") || !received.Any(e => e.Kind == "right-up")
+            || (view.PanX, view.PanY) != pan || !received.Any(e => e.Kind == "move")
+            || !received.Any(e => e.Kind == "wheel-up" && Math.Abs(e.X * zoom + view.PanX - 53) < .01
+                && Math.Abs(e.Y * zoom + view.PanY - 73) < .01) || view.Zoom != zoom)
+            throw new Exception("Mouse routing changed the camera or lost canvas coordinates");
+    }
+
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(nint hwnd, ref System.Drawing.Point point);
+    [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, uint msg, nuint w, nint l);
+}
