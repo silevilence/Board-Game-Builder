@@ -54,6 +54,8 @@ internal sealed partial class WindowsTextInput
     [StructLayout(LayoutKind.Sequential)] private struct CandidateForm { public int Index, Style; public Point Point; public Rect Area; }
     [DllImport("user32")] private static extern nint GetFocus();
     [DllImport("user32")] private static extern short GetKeyState(int key);
+    [DllImport("imm32")] private static extern nint ImmCreateContext();
+    [DllImport("imm32")] private static extern bool ImmDestroyContext(nint context);
     [DllImport("imm32")] private static extern nint ImmGetContext(nint window);
     [DllImport("imm32")] private static extern bool ImmReleaseContext(nint window, nint context);
     [DllImport("imm32")] private static extern nint ImmAssociateContext(nint window, nint context);

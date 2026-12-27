@@ -40,6 +40,8 @@
 
 用 `ViewportInput.Source` 区分视口，用 `TextSession` 核对目标。游戏通过更新队列消费确认文字，识别过期会话。一个输入法可能分批交付同一句，按内容去重会吞字。编辑选择、退格、过滤与文本布局由应用负责。
 
+在 Windows 上，同一线程的多个窗口可能共用[默认输入上下文](https://learn.microsoft.com/windows/win32/intl/input-context)。单靠恢复默认关联，在隔离桌面的新线程中也可能取不到上下文。每个支持文字的原生视口在所属线程调用 [ImmCreateContext](https://learn.microsoft.com/windows/win32/api/imm/nf-imm-immcreatecontext) 创建自己的上下文。编辑时关联，离开编辑或失焦时取消组合并解除关联，下一次编辑继续使用。拆除视口时恢复原来借用的关联，只[销毁自己创建的上下文](https://learn.microsoft.com/windows/win32/api/imm/nf-imm-immdestroycontext)。若系统无法创建，则尝试借用原关联或默认上下文。宿主不替用户切换输入语言。
+
 当请求键盘的视口直接占用整个窗口内容时，切换全屏可能把焦点临时交给所属窗口。收到 [WM_KILLFOCUS](https://learn.microsoft.com/windows/win32/inputdev/wm-killfocus) 时立即结束组合并清除按键。仅当接收者是该窗口时，延后一个界面调度检查。所属窗口仍活动、焦点仍停在它上面且内容未切换，才将键盘交回视口。恢复成功后继续原输入会话，否则通知失焦。切出到其他程序和编辑器中的嵌入视口仍立即报告失焦。
 
 Windows 使用独立子窗口上的 [IMM 上下文关联](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immassociatecontext)，仅在编辑期间关联。视口按缩放和平移变换候选位置，自绘预编辑时按 [WM_IME_SETCONTEXT](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-setcontext) 隐藏系统组合字符串，保留系统候选。主动处理 [WM_IME_COMPOSITION](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-composition) 的确认结果，避免将同一结果再送入默认过程。

@@ -18,6 +18,13 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
         if (!ok) throw new Exception(message);
     }
 
+    private static nint InputContext(nint view)
+    {
+        nint context = ImmGetContext(view);
+        if (context != 0) Check(ImmReleaseContext(view, context), "Input context could not be released");
+        return context;
+    }
+
     public static async Task Verify(Grid panel, GraphicsConfiguration graphics)
     {
         var editor = new TextInputChecks();
@@ -47,6 +54,7 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
             nint Send(uint msg, nuint key = 0, nint data = 0) => SendMessageW(first.NativeHandle, msg, key, data);
             void Type(string text) { foreach (char letter in text) Send(0x102, letter); }
             Send(7);
+            Check(InputContext(first.NativeHandle) == 0, "Physical input left IME enabled");
             Send(0x100, 0x41);
             Send(0x101, 0x41);
             Type("a字");
@@ -97,10 +105,19 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
             SendMessageW(second.NativeHandle, 0x102, '早', 0);
             Check(events[^1].Text == "早" && !string.IsNullOrEmpty(source) && events[^1].Source != source,
                 "Multiple text views lost their independent sources");
+            var firstContext = InputContext(first.NativeHandle);
+            var secondContext = InputContext(second.NativeHandle);
+            Check(firstContext != 0 && secondContext != 0 && firstContext != secondContext,
+                "Viewport text contexts missing or shared");
             editor.TextInput = null;
             events.Clear();
             Type("未");
             Check(events.Count == 0, "Closed edit target accepted a character");
+            Check(InputContext(first.NativeHandle) == 0, "Closed edit target kept its input context");
+            editor.TextInput = new(19, new(40, 110, 2, 23));
+            Type("新");
+            Check(InputContext(first.NativeHandle) == firstContext, "Repeated input lost the viewport context");
+            editor.TextInput = null;
             Check(first.Error == null && second.Error == null, "Failed in native text callback");
             // An embedded view must never try to reclaim keyboard focus from its host.
             events.Clear();
@@ -163,5 +180,7 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
         }
     }
 
+    [DllImport("imm32.dll")] private static extern nint ImmGetContext(nint window);
+    [DllImport("imm32.dll")] private static extern bool ImmReleaseContext(nint window, nint context);
     [DllImport("user32.dll")] private static extern nint SendMessageW(nint window, uint message, nuint w, nint l);
 }

@@ -6,7 +6,7 @@ namespace BoardGame.Rendering;
 /// system-wide input hooks or changes to the user's input language.</summary>
 internal sealed partial class WindowsTextInput(Func<TextInputRequest?> requested, Action<ViewportInput> submit)
 {
-    private nint window;
+    private nint window, originalContext, editingContext;
     private TextInputRequest? current;
     private bool switching, unfocused, composing;
     private char high;
@@ -19,7 +19,10 @@ internal sealed partial class WindowsTextInput(Func<TextInputRequest?> requested
     {
         window = handle;
         unfocused = false;
-        ImmAssociateContext(handle, 0);
+        // A new UI thread need not have a default HIMC. Own one for this viewport
+        // only, and return the window's borrowed context before destroying ours.
+        originalContext = ImmAssociateContext(handle, 0);
+        editingContext = ImmCreateContext();
         Sync(zoom, offsetX, offsetY);
     }
 
@@ -28,8 +31,12 @@ internal sealed partial class WindowsTextInput(Func<TextInputRequest?> requested
         if (window == 0) return;
         Change(null);
         switching = true;
-        try { ImmAssociateContextEx(window, 0, IaceDefault); }
-        finally { window = 0; switching = false; }
+        try
+        {
+            ImmAssociateContext(window, originalContext);
+            if (editingContext != 0) ImmDestroyContext(editingContext);
+        }
+        finally { window = originalContext = editingContext = 0; switching = false; }
     }
 
     public void Sync(float scale, float x, float y)
@@ -54,7 +61,12 @@ internal sealed partial class WindowsTextInput(Func<TextInputRequest?> requested
                 End();
             }
             if (next == null) ImmAssociateContext(window, 0);
-            else if (current == null) ImmAssociateContextEx(window, 0, IaceDefault);
+            else if (current == null)
+            {
+                nint context = editingContext != 0 ? editingContext : originalContext;
+                if (context != 0) ImmAssociateContext(window, context);
+                else ImmAssociateContextEx(window, 0, IaceDefault);
+            }
             current = next;
             anchor = null;
         }
