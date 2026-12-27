@@ -102,6 +102,11 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
             Type("未");
             Check(events.Count == 0, "Closed edit target accepted a character");
             Check(first.Error == null && second.Error == null, "Failed in native text callback");
+            // An embedded view must never try to reclaim keyboard focus from its host.
+            events.Clear();
+            Send(8,(nuint)TopLevel.GetTopLevel(first)!.TryGetPlatformHandle()!.Handle);
+            Check(events.Count(e=>e.Kind=="focus-lost")==1,"An embedded view deferred focus loss");
+            await editor.CheckWindowKeyboard(graphics,runtime);
         }
         finally
         {
@@ -110,6 +115,51 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
             panel.Children.Remove(first);
             panel.Children.Remove(second);
             await Task.WhenAll(first.Shutdown, second.Shutdown);
+        }
+    }
+
+    private async Task CheckWindowKeyboard(GraphicsConfiguration graphics,RuntimeHost runtime)
+    {
+        var child=new ApplicationViewport(graphics,runtime);
+        var window=new Window
+        {
+            ShowActivated=false, ShowInTaskbar=false, Width=560, Height=420,
+            Position=new(-12000,-12000), Content=child
+        };
+        try
+        {
+            window.Show();
+            for (int i=0;i<150 && child.Frames==0;i++) await Task.Delay(25);
+            Check(child.Frames>0,child.Error??"No frame for the single viewport");
+            nuint parent=(nuint)window.TryGetPlatformHandle()!.Handle;
+            void Send(uint msg,nuint w=0) => SendMessageW(child.NativeHandle,msg,w,0);
+            TextInput=new(31,new(50,86,1,22));
+            events.Clear();
+            Send(7);
+            Send(0x10d);
+            Send(8,parent);
+            Send(0x102,'晚');
+            Send(7,parent);
+            Send(0x102,'新');
+            await Task.Delay(80);
+            Check(!events.Any(e=>e.Kind=="focus-lost") && events.Count(e=>e.Kind=="cancel")==1
+                && events.Count(e=>e.Kind=="text-end")==1 && events.Any(e=>e.Text=="新")
+                && !events.Any(e=>e.Text=="晚"),"A round trip to the owner interrupted the application");
+            events.Clear();
+            Send(8,parent);
+            for (int i=0;i<50 && !events.Any(e=>e.Kind=="focus-lost");i++) await Task.Delay(18);
+            Check(events.Count(e=>e.Kind=="focus-lost")==1,"Inactive window stole focus or missed a loss");
+            events.Clear();
+            Send(7);
+            Send(8);
+            Check(events.Count(e=>e.Kind=="focus-lost")==1,"Losing focus to another process must be immediate");
+        }
+        finally
+        {
+            child.Dispose();
+            window.Content=null;
+            await child.Shutdown;
+            window.Close();
         }
     }
 

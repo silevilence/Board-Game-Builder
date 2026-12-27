@@ -20,6 +20,7 @@ public sealed class ApplicationViewport : PlatformViewport
         RouteWheelToView = description.Input.HasFlag(ViewInputOptions.Wheel);
         if (description.Input.HasFlag(ViewInputOptions.SecondaryButton)) UsesSecondaryPointer = (_, _) => true;
         var extended = description.Input.HasFlag(ViewInputOptions.Keyboard);
+        RestoreWindowKeyboard = extended;
         if (view is IApplicationTextInput editor) TextBridge = new(() => editor.TextInput, Submit);
         MapKey = (key, control, alt) => alt || control ? null : key switch
         {

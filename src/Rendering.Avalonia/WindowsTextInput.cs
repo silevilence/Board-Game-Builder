@@ -13,6 +13,7 @@ internal sealed partial class WindowsTextInput(Func<TextInputRequest?> requested
     private float zoom = 1, offsetX, offsetY;
     private (int X, int Y, int Bottom)? anchor;
     public long? Session => current?.Id;
+    public void NotifyFocusLost() => submit(new("focus-lost"));
 
     public void Attach(nint handle)
     {
@@ -146,7 +147,6 @@ internal sealed partial class WindowsTextInput(Func<TextInputRequest?> requested
             case 8: // WM_KILLFOCUS
                 unfocused = true;
                 Change(null);
-                submit(new("focus-lost"));
                 return false;
             case 0x100: case 0x104: case 0x102: case 0x109: case 0x10D: case 0x302:
                 Sync(zoom, offsetX, offsetY);

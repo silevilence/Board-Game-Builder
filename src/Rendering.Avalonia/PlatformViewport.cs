@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using BoardGame.Runtime;
 namespace BoardGame.Rendering;
 
@@ -14,6 +15,8 @@ public class PlatformViewport : NativeControlHost, IDisposable
     private readonly WindowProc procedure;
     private nint handle, previous;
     internal WindowsTextInput? TextBridge { get; init; }
+    private protected bool RestoreWindowKeyboard { get; init; }
+    private long focusSequence;
     protected static bool ShiftPressed => (GetKeyState(0x10) & 0x8000) != 0;
     public nint NativeHandle=>handle;
     private RenderViewport? surface;
@@ -98,6 +101,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
     }
     protected override void DestroyNativeControlCore(IPlatformHandle control)
     {
+        focusSequence++;
         timer.Stop();
         ReleaseGraphics();
         TextBridge?.Detach();
@@ -159,6 +163,27 @@ public class PlatformViewport : NativeControlHost, IDisposable
         if (disposed || handle == 0 || inputRoot is not Window { IsActive: true }) return;
         Focus();
         SetFocus(handle);
+    }
+    private void KeyboardLost(nint destination)
+    {
+        if (disposed) return;
+        long sequence=++focusSequence;
+        if (!RestoreWindowKeyboard || destination==0 || inputRoot is not Window window
+            || !ReferenceEquals(window.Content,this) || window.TryGetPlatformHandle()?.Handle!=destination)
+        {
+            TextBridge?.NotifyFocusLost();
+            return;
+        }
+        // A change of window decorations can move keyboard focus to the owning HWND.
+        // Never activate anything in WM_KILLFOCUS. Recheck the recipient after dispatch.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (disposed || focusSequence!=sequence || inputRoot!=window || handle==0) return;
+            if (window.IsActive && window.WindowState!=WindowState.Minimized &&
+                ReferenceEquals(window.Content,this) && window.TryGetPlatformHandle()?.Handle==destination
+                && GetFocus()==destination) FocusKeyboard();
+            if (focusSequence==sequence && GetFocus()!=handle) TextBridge?.NotifyFocusLost();
+        },DispatcherPriority.Input);
     }
     public void ChangeZoom(float factor) {autoFit=false; Zoom=Math.Clamp(Zoom*factor,.35f,3f);}
     public void ResetClickSequence() { lastClick=0; clickCandidate=false; }
@@ -250,6 +275,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
     }
     private nint ProcessMessage(nint hwnd, uint message, nuint w, nint l)
     {
+        if (message==7) focusSequence++;
         if (TextBridge is {} editor)
         {
             try
@@ -314,7 +340,8 @@ public class PlatformViewport : NativeControlHost, IDisposable
             case 0x215:
                 if(releasingCapture) break;
                 goto case 0x1F;
-            case 0x8: case 0x1F: CancelInput();break;
+            case 0x8: KeyboardLost((nint)w); CancelInput();break;
+            case 0x1F: CancelInput();break;
         }
         return CallWindowProc(previous, hwnd, message, w, l);
     }
@@ -336,6 +363,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
     [DllImport("user32.dll")] private static extern bool DestroyWindow(nint hwnd);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out Rect rect);
     [DllImport("user32.dll")] private static extern nint SetFocus(nint hwnd);
+    [DllImport("user32.dll")] private static extern nint GetFocus();
     [DllImport("user32.dll")] private static extern nint SetCapture(nint hwnd);
     [DllImport("user32.dll")] private static extern bool ReleaseCapture();
     [DllImport("user32.dll")] private static extern nint GetCapture();

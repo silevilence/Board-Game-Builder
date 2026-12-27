@@ -36,9 +36,11 @@
 | `text-commit` | `Text` 为一批新确认的文字，同样的文字可重复提交 |
 | `text-end` | 组合结束或取消，清除临时预览 |
 | `key-down`、`key-up` | `Shift` 表示修饰键。普通字符由确认事件交付，组合期间不把候选数字、方向和确认等按键同时作为命令 |
-| `focus-lost` | 获知子窗口丢焦，随后仍有原有的 `cancel`。其他来源的 `cancel` 也可能只表示捕获取消或缩放变化 |
+| `focus-lost` | 视口离开可输入状态。另有独立的 `cancel` 用于释放按键或指针，捕获取消和缩放也可能发送。不要依赖这两个事件的先后顺序 |
 
 用 `ViewportInput.Source` 区分视口，用 `TextSession` 核对目标。游戏通过更新队列消费确认文字，识别过期会话。一个输入法可能分批交付同一句，按内容去重会吞字。编辑选择、退格、过滤与文本布局由应用负责。
+
+当请求键盘的视口直接占用整个窗口内容时，切换全屏可能把焦点临时交给所属窗口。收到 [WM_KILLFOCUS](https://learn.microsoft.com/windows/win32/inputdev/wm-killfocus) 时立即结束组合并清除按键。仅当接收者是该窗口时，延后一个界面调度检查。所属窗口仍活动、焦点仍停在它上面且内容未切换，才将键盘交回视口。恢复成功后继续原输入会话，否则通知失焦。切出到其他程序和编辑器中的嵌入视口仍立即报告失焦。
 
 Windows 使用独立子窗口上的 [IMM 上下文关联](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immassociatecontext)，仅在编辑期间关联。视口按缩放和平移变换候选位置，自绘预编辑时按 [WM_IME_SETCONTEXT](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-setcontext) 隐藏系统组合字符串，保留系统候选。主动处理 [WM_IME_COMPOSITION](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-composition) 的确认结果，避免将同一结果再送入默认过程。
 
