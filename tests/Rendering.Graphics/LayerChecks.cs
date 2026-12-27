@@ -12,6 +12,7 @@ internal sealed class LayerChecks
     private IDrawLayers? lease;
     private int paints;
     private int frames;
+    private long repeatedIconBytes;
 
     public LayerChecks()
     {
@@ -25,6 +26,7 @@ internal sealed class LayerChecks
             c.Restore();
             c.Oval(40, 16, 16, 16, DrawColor.White);
             c.Image("""<svg viewBox="0 0 20 10"><path d="M0 0H20V10H0Z" fill="#ffde12"/></svg>"""u8, 44, 0, 20, 16, contain: true);
+            CheckIcons(c);
             c.Text("A", 48, 36, 11, DrawColor.White, TextAnchor.Center);
             if (c.Measure("A", 11) <= 0) throw new Exception("Missing font metrics");
         });
@@ -39,6 +41,27 @@ internal sealed class LayerChecks
         scene = new([Triangle(.2f, DrawColor.White, green), Triangle(.8f, new(0, 0, 255))],
             Matrix4x4.Identity, Matrix4x4.Identity, Matrix4x4.Identity, -Vector3.UnitZ, 1);
     }
+    private void CheckIcons(IVectorCanvas c)
+    {
+        byte[] bytes = """<svg viewBox="5 5 40 20"><path d="M5 5H45V25H5Z" fill="#00ff00"/></svg>"""u8.ToArray();
+        c.Image(bytes, 32, 48, 15, 15, contain: true);
+        long start = GC.GetAllocatedBytesForCurrentThread();
+        for (int i=0;i<160;i++) c.Image(bytes, 32, 48, 15, 15, contain: true);
+        repeatedIconBytes = GC.GetAllocatedBytesForCurrentThread() - start;
+        // Reuse and mutate the caller's byte buffer. Both images must retain their colours.
+        "#0000ff"u8.CopyTo(bytes.AsSpan(bytes.AsSpan().IndexOf("#00ff00"u8)));
+        c.Image(bytes, 48, 48, 15, 15);
+        // Exercise eviction and the failure path on a real device.
+        for (int i=0;i<80;i++)
+            c.Image(System.Text.Encoding.UTF8.GetBytes($"<svg width='2' height='2'><circle cx='1' cy='1' r='1' fill='#{i:x6}'/></svg>"),0,0,2,2);
+        for (int i=0;i<2;i++)
+        {
+            try { c.Image("<svg width='1' height='1'><unsupported/></svg>"u8,0,0,4,4); throw new Exception("Invalid SVG accepted"); }
+            catch (InvalidDataException) { }
+        }
+        c.Image(bytes, 48, 48, 15, 15);
+    }
+
     public void Draw(IDraw2D drawing)
     {
         frames++;
@@ -51,9 +74,12 @@ internal sealed class LayerChecks
     public void Verify(PlatformViewport view, SKBitmap bitmap)
     {
         if (paints < 1 || paints >= frames) throw new Exception("Unchanged textures were not cached");
+        if (repeatedIconBytes > 256*1024) throw new Exception($"Repeated small SVG allocated {repeatedIconBytes} bytes");
         SKColor At(int x, int y) => bitmap.GetPixel((int)(view.PanX + x * view.Zoom), (int)(view.PanY + y * view.Zoom));
         if (At(30, 248) is not { Red: > 195, Green: < 70 } || At(59, 227).Red > 120 ||
             At(74, 228) is not { Red: > 200, Green: > 180, Blue: < 70 } || At(74, 221).Red > 120 ||
+            At(59, 275) is not { Green: > 200, Blue: < 70 } || At(59, 269).Green > 150 ||
+            At(76, 275) is not { Blue: > 190, Green: < 90 } ||
             At(136, 252) is not { Green: > 175, Blue: < 90 } || At(195, 240).Blue < 185)
             throw new Exception($"Bad layer, clip, scene depth or sprite state: {At(30,248)} {At(59,227)} {At(136,252)} {At(195,240)}");
         try { canvas!.Rect(0, 0, 1, 1, DrawColor.Black); throw new Exception("Canvas escaped callback"); }

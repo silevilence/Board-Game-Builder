@@ -134,6 +134,8 @@ Sample.Motion 与 motion-lab 提供独立内容、update 和 application.view；
 
 实时应用可在 `ApplicationViewDescription.PreferredFrameRate` 设置每秒 1 到 120 次的目标刷新频率。默认 0 保留平台原有的 33 毫秒调度。显式设置后，每个视口按墙钟独立投递绘制请求，只保留一次待绘制请求，绘制仍在图形线程。耗时长的帧不会堆积，也不会增加模拟步数。挂起、关闭或切换后端时，上一代尚未执行的请求失效。
 
+矢量图层应在内容未变时复用 `CanvasTexture`。动画层重复绘制的小型静态 SVG 由当前后端按完整字节内容复用绘制指令。输入上限为 4 KiB、图形记录估算上限为 64 KiB，每个图层渲染器最多保留 64 项。较大的图形仍按原有约束直接绘制。解析失败的输入不缓存，底层资源随设备释放。
+
 `dotnet run --project samples/Minimal.Player -- samples/motion-lab` 可手动运行；也接受正式数据包。最小宿主无需 Kernel、BoardGame.Core、Runtime、Lua 或 Wasmtime。窗口异步加载并保护关闭代次，先停止 pump，再释放视口和实例；玩法与文案均在示例程序集或内容。
 
 ## Player 能力与界面

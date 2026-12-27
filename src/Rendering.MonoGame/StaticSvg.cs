@@ -12,7 +12,17 @@ internal sealed partial class VectorCanvas
     private void DrawSvg(ReadOnlySpan<byte> encoded, SKRect dest, bool contain)
     {
         if (encoded.Length > 2_000_000) throw new InvalidDataException("SVG exceeds 2 MB");
-        using var input = new MemoryStream(encoded.ToArray());
+        var cache = encoded.Length <= 4096 ? pictures : null;
+        if (cache?.Find(encoded) is { } known)
+        {
+            var box = known.Bounds;
+            using var restore = new SKAutoCanvasRestore(Canvas, true);
+            PlaceSvg(dest, contain, box.Left, box.Top, box.Width, box.Height);
+            Canvas.DrawPicture(known.Picture);
+            return;
+        }
+        var data = encoded.ToArray();
+        using var input = new MemoryStream(data);
         using var reader = XmlReader.Create(input, new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 2_000_000
@@ -24,14 +34,42 @@ internal sealed partial class VectorCanvas
         float x = bounds == null ? 0 : Number(bounds[0]), y = bounds == null ? 0 : Number(bounds[1]);
         float w = bounds == null ? Get(root, "width") : Number(bounds[2]);
         float h = bounds == null ? Get(root, "height") : Number(bounds[3]);
+        using var scope = new SKAutoCanvasRestore(Canvas, true);
+        PlaceSvg(dest, contain, x, y, w, h);
+        var region = SKRect.Create(x, y, w, h);
+        if (cache == null || region.Width != w || region.Height != h || w > 4096 || h > 4096)
+        {
+            DrawElements(root);
+            return;
+        }
+
+        using var recorder = new SKPictureRecorder();
+        using (var recording = new VectorCanvas(recorder.BeginRecording(region), regular, strong))
+            recording.DrawElements(root);
+        var picture = recorder.EndRecording();
+        try
+        {
+            Canvas.DrawPicture(picture);
+            if (picture.ApproximateBytesUsed > 65536) return;
+            cache.Add(new(data, region, picture));
+            picture = null;
+        }
+        finally { picture?.Dispose(); }
+    }
+
+    private void PlaceSvg(SKRect dest, bool contain, float x, float y, float w, float h)
+    {
         if (w <= 0 || h <= 0 || !float.IsFinite(dest.Width / w) || !float.IsFinite(dest.Height / h))
             throw new InvalidDataException("Invalid SVG dimensions");
         var targetRect = Fit(dest, w, h, contain);
-        using var scope = new SKAutoCanvasRestore(Canvas, true);
         Canvas.ClipRect(targetRect);
         Canvas.Translate(targetRect.Left, targetRect.Top);
         Canvas.Scale(targetRect.Width / w, targetRect.Height / h);
         Canvas.Translate(-x, -y);
+    }
+
+    private void DrawElements(XElement root)
+    {
         foreach (var element in root.Elements())
         {
             var name = element.Name.LocalName;

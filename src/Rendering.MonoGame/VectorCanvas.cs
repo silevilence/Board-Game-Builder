@@ -3,7 +3,8 @@ using SkiaSharp;
 namespace BoardGame.Rendering;
 
 /// <summary>Short-lived drawing context. Skia resources never cross a device/thread boundary.</summary>
-internal sealed partial class VectorCanvas(SKCanvas target, SKTypeface regular, SKTypeface strong) : IVectorCanvas, IDisposable
+internal sealed partial class VectorCanvas(SKCanvas target, SKTypeface regular, SKTypeface strong,
+    SvgPictures? pictures = null) : IVectorCanvas, IDisposable
 {
     private readonly int thread = Environment.CurrentManagedThreadId;
     private bool disposed;
