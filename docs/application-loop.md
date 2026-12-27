@@ -132,6 +132,8 @@ FreeCell 原来由 classic 样式硬编码的标题、区域说明和皇冠已�
 
 Sample.Motion 与 motion-lab 提供独立内容、update 和 application.view；ApplicationWindow、ApplicationViewport 只消费通用契约。ApplicationPump 每实例一份，固定步进由 Driver 负责，暂停完成会等待活动更新提交，单步一次固定逻辑时间。绘制从不可变快照读取，多个视口不创建多个 pump。平台输入带来源，失焦和关闭只取消该来源的持续按键。
 
+实时应用可在 `ApplicationViewDescription.PreferredFrameRate` 设置每秒 1 到 120 次的目标刷新频率。默认 0 保留平台原有的 33 毫秒调度。显式设置后，每个视口按墙钟独立投递绘制请求，只保留一次待绘制请求，绘制仍在图形线程。耗时长的帧不会堆积，也不会增加模拟步数。挂起、关闭或切换后端时，上一代尚未执行的请求失效。
+
 `dotnet run --project samples/Minimal.Player -- samples/motion-lab` 可手动运行；也接受正式数据包。最小宿主无需 Kernel、BoardGame.Core、Runtime、Lua 或 Wasmtime。窗口异步加载并保护关闭代次，先停止 pump，再释放视口和实例；玩法与文案均在示例程序集或内容。
 
 ## Player 能力与界面

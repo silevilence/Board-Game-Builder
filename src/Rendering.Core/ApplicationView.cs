@@ -9,6 +9,13 @@ public sealed record ApplicationViewDescription(string Title,float Width,float H
 {
     public ViewInputOptions Input { get; init; }
     public bool StartAtCanvasSize { get; init; }
+    /// <summary>Optional target presentation rate in frames per second (1..120).
+    /// Zero keeps the platform default. This does not change the application clock.</summary>
+    public int PreferredFrameRate
+    {
+        get;
+        init => field=value is >= 0 and <= 120 ? value : throw new ArgumentOutOfRangeException(nameof(PreferredFrameRate));
+    }
 }
 public sealed record ViewInput(string Kind,ReadOnlyMemory<byte> Data);
 

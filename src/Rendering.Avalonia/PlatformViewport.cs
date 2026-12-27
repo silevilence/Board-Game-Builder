@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Platform;
-using Avalonia.Threading;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using BoardGame.Runtime;
@@ -10,7 +9,8 @@ namespace BoardGame.Rendering;
 // The graphics device and its resources have exactly the lifetime of the child HWND.
 public class PlatformViewport : NativeControlHost, IDisposable
 {
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly ViewportClock timer;
+    private protected int PresentationRate { init => timer.Rate = value; }
     private readonly WindowProc procedure;
     private nint handle, previous;
     internal WindowsTextInput? TextBridge { get; init; }
@@ -81,7 +81,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
             Plugins=presentation.Plugins.Select(p=>p with {Configuration=p.Configuration.Clone()}).ToArray(),Catalog=presentation.Catalog.ToArray()};
         procedure = ProcessMessage;
         Focusable=true;
-        timer.Tick += (_, _) => Render();
+        timer = new(Render);
     }
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
     {

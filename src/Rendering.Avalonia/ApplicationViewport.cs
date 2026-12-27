@@ -15,6 +15,7 @@ public sealed class ApplicationViewport : PlatformViewport
     {
         this.instance=instance;this.view=view;var description=view.Description;
         Background=description.Background;Canvas(description.Width,description.Height,true);
+        PresentationRate=description.PreferredFrameRate;
         FixedCanvas = description.Input.HasFlag(ViewInputOptions.FixedCanvas);
         RouteWheelToView = description.Input.HasFlag(ViewInputOptions.Wheel);
         if (description.Input.HasFlag(ViewInputOptions.SecondaryButton)) UsesSecondaryPointer = (_, _) => true;

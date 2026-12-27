@@ -9,7 +9,7 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
     private readonly List<ViewportInput> events = [];
     public TextInputRequest? TextInput { get; set; }
     public ApplicationViewDescription Description => new("Input", 640, 480, DrawColor.Black)
-        { Input = ViewInputOptions.FixedCanvas | ViewInputOptions.Keyboard };
+        { Input = ViewInputOptions.FixedCanvas | ViewInputOptions.Keyboard, PreferredFrameRate = 60 };
     public void Draw(IDraw2D drawing, RenderFrame frame) { }
     public ViewInput? Translate(ViewportInput input) { events.Add(input); return null; }
 
@@ -35,6 +35,14 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
             for (int i = 0; i < 150 && (first.Frames == 0 || second.Frames == 0); i++)
                 await Task.Delay(30);
             Check(first.Frames > 0 && second.Frames > 0, first.Error ?? second.Error ?? "Text view did not draw");
+            await first.SuspendGraphics();
+            var stopped = first.Frames;
+            var running = second.Frames;
+            for (int i = 0; i < 60 && second.Frames < running + 3; i++) await Task.Delay(30);
+            Check(first.Frames == stopped && second.Frames >= running + 3, "Presentation cadence crossed viewport lifetimes");
+            await first.ResumeGraphics(graphics);
+            for (int i = 0; i < 120 && first.Frames == stopped; i++) await Task.Delay(30);
+            Check(first.Frames > stopped && first.Error == null, first.Error ?? "Presentation cadence did not resume");
             var events = editor.events;
             nint Send(uint msg, nuint key = 0, nint data = 0) => SendMessageW(first.NativeHandle, msg, key, data);
             void Type(string text) { foreach (char letter in text) Send(0x102, letter); }

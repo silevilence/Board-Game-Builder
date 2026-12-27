@@ -22,6 +22,10 @@ source[0] = new(System.Numerics.Vector3.One, default, default);
 Check(triangle.Vertices.Span[0] == default && triangle.Gloss == 1, "Mesh must own its vertices and clamp gloss");
 var description = new ApplicationViewDescription("Legacy", 100, 100, DrawColor.White);
 Check(description.Input == ViewInputOptions.None && !description.StartAtCanvasSize, "Unexpected input opt-in");
+Check(description.PreferredFrameRate == 0 && (description with { PreferredFrameRate = 120 }).PreferredFrameRate == 120,
+    "Unexpected frame cadence default or maximum");
+Reject(() => _ = description with { PreferredFrameRate = -1 }, "PreferredFrameRate");
+Reject(() => _ = description with { PreferredFrameRate = 121 }, "PreferredFrameRate");
 using var thread=new GraphicsThread();
 var provider=new Backend();
 var plugin=RenderingPlugin.Backend(provider.Descriptor,()=>provider);
