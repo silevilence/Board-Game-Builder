@@ -10,7 +10,7 @@ public interface IAuthorPlayerRuntime : IAuthorRuntime
 public sealed class PlayerExporter : IAuthorExporter
 {
     public AuthorExportInfo Info {get;}=new("player-directory","author.export.player","1",1,"独立 Player 游戏","player-directory",
-        "包含预编译 Player 和运行依赖，双击 Play.exe 运行；导出无需 SDK。",["win-x64"],["匹配版本的 Player 和运行组件"],
+        "包含预编译 Player 和运行依赖，按导出目录中的 README.txt 启动。导出无需 SDK。",["win-x64"],["匹配版本的 Player 和运行组件"],
         new("player.export","author.export.player","Export an independent Windows Player directory using a precompiled compatible Player; no SDK invocation",
             new(){["target"]=new("string",true,"输出到新的游戏目录"),["player"]=new("string",false,"预编译 Player 目录，默认使用随附版本"),
                 ["components"]=new("string",false,"已校验的组件 ZIP 目录"),["dependencyCache"]=new("string",false,"导出依赖缓存目录"),["offline"]=new("boolean",false,"离线导出，缺少组件时停止（true 或 false）")},

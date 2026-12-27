@@ -66,8 +66,9 @@ public static class PrecompiledPlayer
             File.Copy(Path.Combine(release,"release.json"),Path.Combine(staging,"release.json"));
             progress?.Report("打包指定内容…");content.Pack(Path.Combine(staging,"game.bgm"));
             if(content.ReadFingerprint(Path.Combine(staging,"game.bgm"))!=content.Fingerprint)throw new InvalidDataException("Export package identity mismatch");
-            if(manifest.EntryPoint!="Play.exe")File.Copy(Path.Combine(staging,manifest.EntryPoint),Path.Combine(staging,"Play.exe"));
-            File.WriteAllText(Path.Combine(staging,"README.txt"),content.Instructions);
+            if(!manifest.EntryPoint.Equals(manifest.Launcher,StringComparison.OrdinalIgnoreCase))
+                File.Copy(Path.Combine(staging,manifest.EntryPoint),Path.Combine(staging,manifest.Launcher));
+            File.WriteAllText(Path.Combine(staging,"README.txt"),content.Instructions.Replace("{launcher}",manifest.Launcher,StringComparison.Ordinal));
             var versions=System.Text.Json.Nodes.JsonNode.Parse(content.Versions.GetRawText())!.AsObject();
             versions["api"]=manifest.Api;versions["player"]=manifest.Version;versions["kind"]="formal-player";
             File.WriteAllText(Path.Combine(staging,"versions.json"),versions.ToJsonString(ContentJson.Options));

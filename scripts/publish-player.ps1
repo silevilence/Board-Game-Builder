@@ -1,6 +1,6 @@
 param([string]$Output = 'artifacts/player-release', [string]$HostProject='src/Player/Player.csproj',
     [string]$EntryPoint='Player.exe', [ValidateSet(2,3)][int]$PackageFormat=2, [bool]$IncludeLuaWorker=$true, [bool]$IncludeRuntimePlugins=$true,
-    [bool]$IncludeDesktopGlBackend=$false)
+    [bool]$IncludeDesktopGlBackend=$false, [switch]$UseEntryPointOnly)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $productVersion = ([xml](Get-Content -LiteralPath "$repo/Directory.Build.props" -Raw)).Project.PropertyGroup.Version
@@ -39,5 +39,7 @@ try {
     if($catalogProcess.ExitCode -ne 0) {throw 'Could not read published runtime catalog'}
     $runtimePlugins=Get-Content -LiteralPath $catalogFile -Raw | ConvertFrom-Json -AsHashtable
 } finally {if(Test-Path -LiteralPath $catalogFile) {Remove-Item -LiteralPath $catalogFile}}
-@{ api=1; version=$productVersion; platform='win-x64'; files=$files; guiEntry=$true; editorDebug=$false; runtimeApi=1; runtimePlugins=$runtimePlugins;entryPoint=$EntryPoint;packageFormat=$PackageFormat } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$target/release.json" -Encoding utf8NoBOM
+$manifest=@{ api=1; version=$productVersion; platform='win-x64'; files=$files; guiEntry=$true; editorDebug=$false; runtimeApi=1; runtimePlugins=$runtimePlugins;entryPoint=$EntryPoint;packageFormat=$PackageFormat }
+if($UseEntryPointOnly) { $manifest.useEntryPointOnly=$true }
+$manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath "$target/release.json" -Encoding utf8NoBOM
 Write-Output "Precompiled Player: $target"

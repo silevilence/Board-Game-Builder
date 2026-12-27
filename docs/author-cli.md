@@ -7,6 +7,8 @@ CLI 不加载 Avalonia，也不要求 Editor 运行。`--project` 可指定不�
 
 ## Windows 发行与技能安装
 
+预编译 Player 默认用 `Play.exe` 启动。如需只保留宿主原名，维护者在构建宿主时为 `scripts/publish-player.ps1` 指定 `-EntryPoint <宿主名>.exe -UseEntryPointOnly`。程序、同名 DLL 和依赖描述须由该宿主工程生成。开关将 `useEntryPointOnly` 写入 `release.json`，只影响采用该发行物的预编译导出。CLI 与编辑器共用选择，生成的 `README.txt` 指向实际入口。自定义 `PlayerPackageSource.Instructions` 可用 `{launcher}` 表示该文件名。旧发行物无需更新。
+
 维护者执行 `scripts/publish-author.ps1 -Output <新目录>` 生成 win-x64 自包含产品，包含 CLI、Lua worker、作者插件能力、离线文档、模板和 Player；可用 `-PlayerRelease <正式Player目录>` 复用既有 Player 发行物。用户解压后直接运行 `bgb.exe help`，无需 .NET SDK。
 
 ```powershell

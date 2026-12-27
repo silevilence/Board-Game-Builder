@@ -73,7 +73,7 @@ public sealed class ApplicationAuthorRuntime(string id,ApplicationCatalog catalo
         var content=BoardGame.AppRuntime.GameRuntime.Load(directory,catalog.Content);
         return new(content.Identity.Startup,3,content.Fingerprint,p=>BoardGame.AppRuntime.GamePackage.Pack(directory,p,catalog.Content),
             p=>BoardGame.AppRuntime.GamePackage.Load(p,catalog.Content).Fingerprint,BoardGame.Rendering.GraphicsBackendContract.DistributionFiles(content.Identity.Startup),
-            "Windows x64\r\n双击 Play.exe 运行。无需作者工具、SDK 或系统 .NET。"+BoardGame.Rendering.GraphicsBackendContract.PlatformRequirements(content.Identity.Startup)+"\r\n",
+            "Windows x64\r\n双击 {launcher} 运行。无需作者工具、SDK 或系统 .NET。"+BoardGame.Rendering.GraphicsBackendContract.PlatformRequirements(content.Identity.Startup)+"\r\n",
             JsonSerializer.SerializeToElement(new{content.Identity.Startup.Id,content.Identity.Startup.Version,content.Fingerprint},AuthorProfiles.Json));
     }
     public string Pack(ProjectView view,string destination,CancellationToken cancellation=default)

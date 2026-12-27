@@ -30,8 +30,22 @@ internal static class ContentTests
         try {operation();} catch(Exception error) when(error.ToString().Contains(reason,StringComparison.OrdinalIgnoreCase)) {return;}
         throw new Exception("Expected rejection: "+reason);
     }
+    private static void LauncherNames()
+    {
+        var host=new ReleaseManifest(1,"1","win-x64",new(),EntryPoint:"SampleHost.exe");
+        var legacy=JsonSerializer.SerializeToElement(host,Json);
+        Check(host.Launcher=="Play.exe" && !legacy.TryGetProperty("useEntryPointOnly",out _) &&
+            !legacy.TryGetProperty("launcher",out _),"Default release format changed");
+        var named=host with {UseEntryPointOnly=true};
+        var data=JsonSerializer.SerializeToElement(named,Json);
+        Check(data.GetProperty("useEntryPointOnly").GetBoolean() && !data.TryGetProperty("launcher",out _) &&
+            data.Deserialize<ReleaseManifest>(Json)!.Launcher=="SampleHost.exe","Custom host name lost");
+        Check((named with {EntryPoint="Play.exe"}).Launcher=="Play.exe","Already named launcher changed");
+    }
+
     internal static void Run()
     {
+        LauncherNames();
         var root=Path.Combine(Path.GetTempPath(),"application-content-"+Guid.NewGuid());
         var directory=Path.Combine(root,"source");Directory.CreateDirectory(directory);
         try

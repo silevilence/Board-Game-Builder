@@ -72,6 +72,20 @@ if(args.FirstOrDefault() is {} release)
     author.PreflightPlayer(release,snapshot,default);
     var actual=author.ExportPlayer(release,snapshot,destination,new(snapshot,new(),JsonSerializer.SerializeToElement(new{})));
     Check(actual==expected,"Ordinary export changed runtime identity");
+    using var originalRelease=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(release,"release.json")));
+    using var exportedRelease=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(destination,"release.json")));
+    var releaseInfo=originalRelease.RootElement;
+    var hostName=releaseInfo.TryGetProperty("entryPoint",out var entry)?entry.GetString()!:"Player.exe";
+    bool single=releaseInfo.TryGetProperty("useEntryPointOnly",out var option) && option.GetBoolean();
+    var launcher=single?hostName:"Play.exe";
+    var instructions=File.ReadAllText(Path.Combine(destination,"README.txt"));
+    Check(Hash(Path.Combine(release,hostName))==Hash(Path.Combine(destination,launcher)),"Launcher differs from release host");
+    Check(instructions.Contains(launcher) && !instructions.Contains("{launcher}"),"Invalid launch instructions");
+    Check(exportedRelease.RootElement.TryGetProperty("useEntryPointOnly",out var after)==single &&
+        (!single || after.GetBoolean()),"Plugin delivery changed launcher selection");
+    if(single && !launcher.Equals("Play.exe",StringComparison.OrdinalIgnoreCase))
+        Check(!File.Exists(Path.Combine(destination,"Play.exe")) && !instructions.Contains("双击 Play.exe"),"Unexpected launcher alias");
+    Console.WriteLine("PASS precompiled launcher and instructions: "+launcher);
     foreach(var manifest in new[]{counter,definition,view})store.Remove(manifest.Id,manifest.Version);
     var detached=new PluginStore(PluginPlayerDistribution.InstalledDirectory(destination),"win-x64",contractAssemblies);
     using(var lease=detached.Open(startup,empty))
