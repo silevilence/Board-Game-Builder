@@ -32,6 +32,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
     private readonly System.Diagnostics.Stopwatch clock=System.Diagnostics.Stopwatch.StartNew();
     public Task Shutdown {get;private set;}=Task.CompletedTask;
     public Func<int,bool,bool,string?>? MapKey {get;set;}
+    private readonly Dictionary<int,string> heldKeys = new();
     public DrawColor Background {get;set;}=new(16,33,40);
     private int width, height;
     private bool cameraInitialized;
@@ -294,10 +295,21 @@ public class PlatformViewport : NativeControlHost, IDisposable
                 return 0;
             case 0x100: case 0x104:
                 var key=MapKey?.Invoke((int)w,(GetKeyState(0x11)&0x8000)!=0,(GetKeyState(0x12)&0x8000)!=0);
-                if(key!=null) { if(((long)l & (1L<<30))==0) {KeyPressed?.Invoke(key);KeyChanged?.Invoke(key,true);} return 0; }
+                if(key!=null)
+                {
+                    if(((long)l & (1L<<30))==0)
+                    {
+                        heldKeys[(int)w]=key;
+                        KeyPressed?.Invoke(key);
+                        KeyChanged?.Invoke(key,true);
+                    }
+                    return 0;
+                }
                 break;
             case 0x101: case 0x105:
-                var released=MapKey?.Invoke((int)w,(GetKeyState(0x11)&0x8000)!=0,(GetKeyState(0x12)&0x8000)!=0);
+                // Ctrl/Alt or a new binding may change MapKey while a key is held.
+                if(!heldKeys.Remove((int)w,out var released))
+                    released=MapKey?.Invoke((int)w,(GetKeyState(0x11)&0x8000)!=0,(GetKeyState(0x12)&0x8000)!=0);
                 if(released!=null){KeyChanged?.Invoke(released,false);return 0;}break;
             case 0x215:
                 if(releasingCapture) break;
@@ -309,6 +321,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
     private delegate nint WindowProc(nint hwnd, uint message, nuint w, nint l);
     public void CancelInput()
     {
+        heldKeys.Clear();
         panning=false;ResetClickSequence();
         if(handle!=0 && GetCapture()==handle) ReleasePointer();
         Input?.Invoke("cancel",0,0);

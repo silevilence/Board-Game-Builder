@@ -52,6 +52,15 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
             Type("a字");
             Check(events.Any(e => e.Kind == "key-down" && e.Key == "a") && !events.Any(e => e.Text != null),
                 "Physical key mode received text or lost key input");
+            // A modifier (or a new binding) can make a pressed key unmapped before it is released.
+            var original = first.MapKey;
+            events.Clear();
+            Send(0x100, 0x44);
+            first.MapKey = (_, _, _) => null;
+            Send(0x105, 0x44);
+            Check(events is [{ Kind: "key-down", Key: "d" }, { Kind: "key-up", Key: "d" }],
+                "Releasing a mapped key after a modifier change left it held");
+            first.MapKey = original;
             editor.TextInput = new(12, new(70, 280, 2, 26));
             events.Clear();
             Send(0x10d);
