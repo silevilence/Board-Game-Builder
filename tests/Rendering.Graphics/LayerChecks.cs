@@ -7,6 +7,11 @@ using SkiaSharp;
 internal sealed class LayerChecks
 {
     private readonly CanvasTexture layer;
+    private readonly CanvasTexture tint = new(31, 15, c =>
+    {
+        c.Rect(0, 0, 15, 15, new(12, 60, 240, 128));
+        c.Rect(15, 0, 16, 15, new(204, 34, 12, 64));
+    });
     private readonly MeshScene scene;
     private IVectorCanvas? canvas;
     private IDrawLayers? lease;
@@ -36,7 +41,7 @@ internal sealed class LayerChecks
             new(new(0, 1, z), Vector3.UnitZ, new(.5f, 0)),
             new(new(1, -1, z), Vector3.UnitZ, new(1, 1))
         ], color, texture);
-        var green = new CanvasTexture(32, 32, c => c.Rect(0, 0, 32, 32, new(20, 225, 42)));
+        var green = new CanvasTexture(32, 32, c => c.Rect(0, 0, 32, 32, new(150, 225, 12)));
         // Submit the far triangle last. With no depth attachment the centre would be blue.
         scene = new([Triangle(.2f, DrawColor.White, green), Triangle(.8f, new(0, 0, 255))],
             Matrix4x4.Identity, Matrix4x4.Identity, Matrix4x4.Identity, -Vector3.UnitZ, 1);
@@ -67,6 +72,7 @@ internal sealed class LayerChecks
         frames++;
         lease = drawing as IDrawLayers ?? throw new Exception("Layer capability missing");
         lease.Layer(new(20, 220, 64, 64), layer);
+        lease.Layer(new(20, 268, 31, 15), tint);
         lease.Scene(new(104, 220, 64, 64), scene);
         drawing.Box(new(185, 230, 20, 20), new(30, 70, 235));
     }
@@ -76,11 +82,15 @@ internal sealed class LayerChecks
         if (paints < 1 || paints >= frames) throw new Exception("Unchanged textures were not cached");
         if (repeatedIconBytes > 256*1024) throw new Exception($"Repeated small SVG allocated {repeatedIconBytes} bytes");
         SKColor At(int x, int y) => bitmap.GetPixel((int)(view.PanX + x * view.Zoom), (int)(view.PanY + y * view.Zoom));
+        // Check an odd stride, both channel orders and alpha over an opaque red base.
+        if (At(27, 275) is not { Red: >= 117 and <= 123, Green: >= 42 and <= 48, Blue: >= 137 and <= 143 }
+            || At(44, 275) is not { Red: >= 219 and <= 225, Green: >= 28 and <= 34, Blue: >= 30 and <= 36 })
+            throw new Exception($"Unexpected premultiplied layer colours: {At(27,275)} {At(44,275)}");
         if (At(30, 248) is not { Red: > 195, Green: < 70 } || At(59, 227).Red > 120 ||
             At(74, 228) is not { Red: > 200, Green: > 180, Blue: < 70 } || At(74, 221).Red > 120 ||
             At(59, 275) is not { Green: > 200, Blue: < 70 } || At(59, 269).Green > 150 ||
             At(76, 275) is not { Blue: > 190, Green: < 90 } ||
-            At(136, 252) is not { Green: > 175, Blue: < 90 } || At(195, 240).Blue < 185)
+            At(136, 252) is not { Red: > 105, Green: > 175, Blue: < 70 } || At(195, 240).Blue < 185)
             throw new Exception($"Bad layer, clip, scene depth or sprite state: {At(30,248)} {At(59,227)} {At(136,252)} {At(195,240)}");
         try { canvas!.Rect(0, 0, 1, 1, DrawColor.Black); throw new Exception("Canvas escaped callback"); }
         catch (ObjectDisposedException) { }

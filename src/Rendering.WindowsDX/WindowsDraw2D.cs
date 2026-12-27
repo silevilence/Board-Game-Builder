@@ -12,9 +12,9 @@ public sealed class WindowsDraw2D : IDraw2D, IDrawLayers, IDisposable
     private LayerRenderer? layers;
     private Matrix transform;
     public void Layer(DrawRect destination, CanvasTexture image) =>
-        (layers ??= new(device, batch)).Layer(destination, image, transform);
+        (layers ??= new(device, batch, supportsBgra: true)).Layer(destination, image, transform);
     public void Scene(DrawRect destination, MeshScene scene) =>
-        (layers ??= new(device, batch)).Scene(destination, scene, transform);
+        (layers ??= new(device, batch, supportsBgra: true)).Scene(destination, scene, transform);
     private readonly Texture2D pixel;
     private readonly Dictionary<string, Texture2D> labels = [];
     private readonly Dictionary<string,Texture2D> images=[];

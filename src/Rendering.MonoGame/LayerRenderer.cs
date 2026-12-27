@@ -8,7 +8,7 @@ using Matrix4 = System.Numerics.Matrix4x4;
 namespace BoardGame.Rendering;
 
 // Compiled into each MonoGame backend so neither backend leaks its device types to games.
-internal sealed class LayerRenderer(GraphicsDevice device, SpriteBatch batch) : IDisposable
+internal sealed class LayerRenderer(GraphicsDevice device, SpriteBatch batch, bool supportsBgra = false) : IDisposable
 {
     private readonly SKTypeface regular = SKTypeface.FromFamilyName("Microsoft YaHei UI", SKFontStyle.Normal);
     private readonly SKTypeface bold = SKTypeface.FromFamilyName("Microsoft YaHei UI", SKFontStyle.Bold);
@@ -19,12 +19,16 @@ internal sealed class LayerRenderer(GraphicsDevice device, SpriteBatch batch) : 
     private readonly HashSet<(CanvasTexture Image, bool Mipmaps)> usedImages = [];
     private readonly HashSet<MeshPart> usedGeometry = [];
     private Surface? spare;
+    // Use the platform layout only when the backend supports the matching texture format.
+    // Mip generation averages each channel independently, including premultiplied alpha.
+    private readonly SurfaceFormat format = supportsBgra && SKImageInfo.PlatformColorType == SKColorType.Bgra8888
+        ? SurfaceFormat.Bgra32 : SurfaceFormat.Color;
 
     // Retain only active resources and one upload buffer for animated layers. Do not replace
     // a texture until the previous batch referencing it has been flushed.
-    private sealed class Surface(GraphicsDevice device, int width, int height, bool mipmaps) : IDisposable
+    private sealed class Surface(GraphicsDevice device, int width, int height, bool mipmaps, SurfaceFormat format) : IDisposable
     {
-        public readonly Texture2D Texture = new(device, width, height, mipmaps, SurfaceFormat.Color);
+        public readonly Texture2D Texture = new(device, width, height, mipmaps, format);
         public void Upload(CanvasTexture source, SKTypeface regular, SKTypeface bold, SvgPictures pictures)
         {
             // A scene can contain many large textures. Retain only the GPU copy between frames.
@@ -35,7 +39,8 @@ internal sealed class LayerRenderer(GraphicsDevice device, SpriteBatch batch) : 
                 var pin = GCHandle.Alloc(pixels, GCHandleType.Pinned);
                 try
                 {
-                    var info = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
+                    var color = Texture.Format == SurfaceFormat.Bgra32 ? SKColorType.Bgra8888 : SKColorType.Rgba8888;
+                    var info = new SKImageInfo(width, height, color, SKAlphaType.Premul);
                     using var surface = SKSurface.Create(info, pin.AddrOfPinnedObject(), info.RowBytes)
                         ?? throw new InvalidOperationException("Could not create the raster surface");
                     using var vector = new VectorCanvas(surface.Canvas, regular, bold, pictures);
@@ -86,7 +91,7 @@ internal sealed class LayerRenderer(GraphicsDevice device, SpriteBatch batch) : 
             surface = spare;
             spare = null;
         }
-        else surface = new(device, source.Width, source.Height, mipmaps);
+        else surface = new(device, source.Width, source.Height, mipmaps, format);
         try { surface.Upload(source, regular, bold, pictures); }
         catch { surface.Dispose(); throw; }
         images.Add(key, surface);

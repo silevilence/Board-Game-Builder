@@ -13,6 +13,8 @@
 
 图层和网格在设备上按对象身份缓存。内容不变时复用对象，改变相机无需重建网格或贴图。绘制委托只能访问只读快照，设备重建或切换用途可能再次执行。`IDrawLayers`、`IVectorCanvas` 和设备对象均不得离开有效回调或转移至其他线程。上传时临时使用预乘颜色缓冲区，网格贴图生成多级纹理。视口销毁时释放其设备资源。
 
+WindowsDX 为矢量图层和网格纹理选择与 [Skia 平台像素顺序](https://learn.microsoft.com/en-us/dotnet/api/skiasharp.skimageinfo.platformcolortype?view=skiasharp-3.119)相配的上传格式。平台为 BGRA 时，对应 [MonoGame 的 Bgra32](https://docs.monogame.net/api/Microsoft.Xna.Framework.Graphics.SurfaceFormat.html)。配套 DesktopGL 对该格式没有支持，保留 RGBA 和 Color。两端仍使用预乘透明度，调用方统一传 `DrawColor`。两个真实设备测试会检查奇数宽度的半透明叠色，以及非对称红蓝值的网格采样。
+
 ## 输入与窗口
 
 在 `ApplicationViewDescription.Input` 组合所需的 `ViewInputOptions`。未设置时保留视口原有的相机缩放、平移和基本键盘操作。
