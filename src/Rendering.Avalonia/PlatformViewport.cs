@@ -13,6 +13,8 @@ public class PlatformViewport : NativeControlHost, IDisposable
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly WindowProc procedure;
     private nint handle, previous;
+    internal WindowsTextInput? TextBridge { get; init; }
+    protected static bool ShiftPressed => (GetKeyState(0x10) & 0x8000) != 0;
     public nint NativeHandle=>handle;
     private RenderViewport? surface;
     private RuntimeHost? renderScope;
@@ -89,6 +91,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
         if (handle == 0) throw new System.ComponentModel.Win32Exception();
         LiveNativeWindows++;
         previous = SetWindowLongPtr(handle, -4, Marshal.GetFunctionPointerForDelegate(procedure));
+        TextBridge?.Attach(handle);
         timer.Start();
         return new PlatformHandle(handle, "HWND");
     }
@@ -96,6 +99,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
     {
         timer.Stop();
         ReleaseGraphics();
+        TextBridge?.Detach();
         SetWindowLongPtr(control.Handle, -4, previous);
         DestroyWindow(control.Handle);
         LiveNativeWindows--;
@@ -111,6 +115,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
     public virtual void Dispose()
     {
         if(disposed) return;disposed=true;
+        TextBridge?.Detach();
         CancelInput();
         inputRoot?.RemoveHandler(PointerWheelChangedEvent,RootWheel); inputRoot=null;
         timer.Stop(); ReleaseGraphics();ReleaseAttachment();
@@ -237,12 +242,26 @@ public class PlatformViewport : NativeControlHost, IDisposable
                 Zoom=Math.Max(.1f,Math.Min(width/canvasWidth,height/canvasHeight));
                 PanX=(width-canvasWidth*Zoom)/2; PanY=FixedCanvas?(height-canvasHeight*Zoom)/2:0;
             }
+            TextBridge?.Sync(Zoom, PanX, PanY);
             var now=clock.Elapsed;surface!.Render(Frame(),context=>drawing.Present(context,()=>renderScope.Render(now-lastFrame)));lastFrame=now;Frames++;Error=null;
         }
         catch (Exception e) { Error = e.Message; ReleaseGraphics(); timer.Stop(); Input?.Invoke("error", 0, 0); }
     }
     private nint ProcessMessage(nint hwnd, uint message, nuint w, nint l)
     {
+        if (TextBridge is {} editor)
+        {
+            try
+            {
+                if (editor.Handle(message,w,ref l,out var result)) return result;
+            }
+            catch (Exception error)
+            {
+                Error=error.Message;
+                Input?.Invoke("error",0,0);
+                return 0;
+            }
+        }
         float x = (short)((long)l & 0xffff), y = (short)(((long)l >> 16) & 0xffff);
         switch (message)
         {
@@ -299,8 +318,8 @@ public class PlatformViewport : NativeControlHost, IDisposable
     [DllImport("user32.dll")] private static extern bool ScreenToClient(nint window, ref Point point);
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)] private static extern nint CreateWindowEx(int ex, string cls, string title, int style, int x, int y, int w, int h, nint parent, nint menu, nint instance, nint param);
-    [DllImport("user32.dll")] private static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
-    [DllImport("user32.dll")] private static extern nint CallWindowProc(nint proc, nint hwnd, uint msg, nuint w, nint l);
+    [DllImport("user32.dll", EntryPoint="SetWindowLongPtrW")] private static extern nint SetWindowLongPtr(nint hwnd, int index, nint value);
+    [DllImport("user32.dll", EntryPoint="CallWindowProcW")] private static extern nint CallWindowProc(nint proc, nint hwnd, uint msg, nuint w, nint l);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(nint hwnd);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint hwnd, out Rect rect);
     [DllImport("user32.dll")] private static extern nint SetFocus(nint hwnd);

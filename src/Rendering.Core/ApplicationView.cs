@@ -11,6 +11,19 @@ public sealed record ApplicationViewDescription(string Title,float Width,float H
     public bool StartAtCanvasSize { get; init; }
 }
 public sealed record ViewInput(string Kind,ReadOnlyMemory<byte> Data);
+
+/// <summary>A logical edit target. Keep Id stable while moving the caret, change it when
+/// replacing the target. Caret is in application canvas coordinates.</summary>
+public sealed record TextInputRequest(long Id, DrawRect Caret, bool AcceptPaste = false);
+
+/// <summary>Optional text input for an application view. The platform reads this from
+/// published state. Null requests physical keys only. Use ViewportInput.TextSession to
+/// reject stale text. Only text-commit contains new committed text.</summary>
+public interface IApplicationTextInput
+{
+    TextInputRequest? TextInput { get; }
+}
+
 public interface IApplicationView
 {
     ApplicationViewDescription Description {get;}

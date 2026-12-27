@@ -1,0 +1,100 @@
+using System.Runtime.InteropServices;
+using Avalonia.Controls;
+using BoardGame.Kernel;
+using BoardGame.Rendering;
+using BoardGame.Runtime;
+
+internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
+{
+    private readonly List<ViewportInput> events = [];
+    public TextInputRequest? TextInput { get; set; }
+    public ApplicationViewDescription Description => new("Input", 640, 480, DrawColor.Black)
+        { Input = ViewInputOptions.FixedCanvas | ViewInputOptions.Keyboard };
+    public void Draw(IDraw2D drawing, RenderFrame frame) { }
+    public ViewInput? Translate(ViewportInput input) { events.Add(input); return null; }
+
+    private static void Check(bool ok, string message)
+    {
+        if (!ok) throw new Exception(message);
+    }
+
+    public static async Task Verify(Grid panel, GraphicsConfiguration graphics)
+    {
+        var editor = new TextInputChecks();
+        var definition = new RuntimePluginDefinition("input.view", "1", 1, [ApplicationViewPlugin.Capability], [],
+            scope => scope.Provide(ApplicationViewPlugin.Capability, editor));
+        await using var runtime = await RuntimeHost.StartAsync(new(1, "text", "1",
+            [new(definition.Id, definition.Version, definition.Api, RuntimeConfiguration.Empty)]), [definition], []);
+        var first = new ApplicationViewport(graphics, runtime);
+        var second = new ApplicationViewport(graphics, runtime);
+        try
+        {
+            Grid.SetColumn(second, 1);
+            panel.Children.Add(first);
+            panel.Children.Add(second);
+            for (int i = 0; i < 150 && (first.Frames == 0 || second.Frames == 0); i++)
+                await Task.Delay(30);
+            Check(first.Frames > 0 && second.Frames > 0, first.Error ?? second.Error ?? "Text view did not draw");
+            var events = editor.events;
+            nint Send(uint msg, nuint key = 0, nint data = 0) => SendMessageW(first.NativeHandle, msg, key, data);
+            void Type(string text) { foreach (char letter in text) Send(0x102, letter); }
+            Send(7);
+            Send(0x100, 0x41);
+            Send(0x101, 0x41);
+            Type("a字");
+            Check(events.Any(e => e.Kind == "key-down" && e.Key == "a") && !events.Any(e => e.Text != null),
+                "Physical key mode received text or lost key input");
+            editor.TextInput = new(12, new(70, 280, 2, 26));
+            events.Clear();
+            Send(0x10d);
+            foreach (uint key in new uint[] { 8, 13, 27, 32, 37, 49 }) Send(0x100, key);
+            Type("abc");
+            Send(0x10e);
+            Check(events is [{ Kind: "text-edit", TextSession: 12 }, { Kind: "text-end", TextSession: 12 }],
+                "Composition generated text or commands");
+            events.Clear();
+            Type("字字𠀀\r\b");
+            Send(0x286, '詞');
+            Check(Send(0x109, 0xffff) == 1, "WM_UNICHAR not supported");
+            Send(0x109, 0x20001);
+            Check(events.Select(e => e.Text).SequenceEqual(["字", "字", "𠀀", "詞", "𠀁"]) &&
+                events.All(e => e is { Kind: "text-commit", TextSession: 12 }), "Unicode commit mismatch");
+            string? source = events[0].Source;
+            events.Clear();
+            Send(0x10d);
+            editor.TextInput = new(13, new(100, 240, 2, 26));
+            Type("好");
+            Check(events is [{ Kind: "text-edit" }, { Kind: "text-end", TextSession: 12 },
+                { Kind: "text-commit", Text: "好", TextSession: 13 }], "Changing text targets leaked a composition");
+            events.Clear();
+            Send(0x102, 0xd840);
+            Send(8);
+            Type("晚");
+            Send(7);
+            Send(0x102, 0xdc01);
+            Type("早");
+            Check(events.Count(e => e.Kind == "focus-lost") == 1 && events.Count(e => e.Kind == "cancel") == 1
+                && events.Where(e => e.Text != null).Select(e => e.Text).SequenceEqual(["早"]),
+                "Focus loss accepted late text or retained a partial scalar");
+            SendMessageW(second.NativeHandle, 7, 0, 0);
+            SendMessageW(second.NativeHandle, 0x102, '早', 0);
+            Check(events[^1].Text == "早" && !string.IsNullOrEmpty(source) && events[^1].Source != source,
+                "Multiple text views lost their independent sources");
+            editor.TextInput = null;
+            events.Clear();
+            Type("未");
+            Check(events.Count == 0, "Closed edit target accepted a character");
+            Check(first.Error == null && second.Error == null, "Failed in native text callback");
+        }
+        finally
+        {
+            first.Dispose();
+            second.Dispose();
+            panel.Children.Remove(first);
+            panel.Children.Remove(second);
+            await Task.WhenAll(first.Shutdown, second.Shutdown);
+        }
+    }
+
+    [DllImport("user32.dll")] private static extern nint SendMessageW(nint window, uint message, nuint w, nint l);
+}

@@ -26,6 +26,24 @@
 
 `StartAtCanvasSize` 可请求独立应用窗口按逻辑画布初始化，并限制在当前屏幕工作区内。应用处理 `cancel` 时应清理拖动、按键与临时选择。初次按下和松开分别通过 `key-down`、`key-up` 传递，键名为小写字符串。
 
+## 视口文本输入
+
+在使用 `Keyboard` 的应用视图上实现 `IApplicationTextInput`。宿主从已发布的展示状态读取 `TextInput`。没有编辑目标时返回 `null`，此时该子窗口只用物理按键。开始编辑时返回 `new TextInputRequest(id, caret)`，其中 `caret` 是逻辑画布上的光标矩形。目标改变时递增 `id`，同一目标内光标移动保持它不变。第三个参数 `AcceptPaste` 默认关闭，开启后只在视口获焦、没有组合且收到粘贴操作时读取最多 64 KiB 的 Unicode 剪贴板。
+
+| 输入事件 | 数据与消费 |
+| --- | --- |
+| `text-edit` | `Text` 为当前组合预览，可为空。替换临时预览 |
+| `text-commit` | `Text` 为一批新确认的文字，同样的文字可重复提交 |
+| `text-end` | 组合结束或取消，清除临时预览 |
+| `key-down`、`key-up` | `Shift` 表示修饰键。普通字符由确认事件交付，组合期间不把候选数字、方向和确认等按键同时作为命令 |
+| `focus-lost` | 获知子窗口丢焦，随后仍有原有的 `cancel`。其他来源的 `cancel` 也可能只表示捕获取消或缩放变化 |
+
+用 `ViewportInput.Source` 区分视口，用 `TextSession` 核对目标。游戏通过更新队列消费确认文字，识别过期会话。一个输入法可能分批交付同一句，按内容去重会吞字。编辑选择、退格、过滤与文本布局由应用负责。
+
+Windows 使用独立子窗口上的 [IMM 上下文关联](https://learn.microsoft.com/en-us/windows/win32/api/imm/nf-imm-immassociatecontext)，仅在编辑期间关联。视口按缩放和平移变换候选位置，自绘预编辑时按 [WM_IME_SETCONTEXT](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-setcontext) 隐藏系统组合字符串，保留系统候选。主动处理 [WM_IME_COMPOSITION](https://learn.microsoft.com/en-us/windows/win32/intl/wm-ime-composition) 的确认结果，避免将同一结果再送入默认过程。
+
+下方两套图形测试共用 `TextInputChecks`。2026-12-27 在 Windows x64 通过两个实际视口的消息注入，覆盖禁用文本、组合和选词键、重复汉字、扩展面字符、切换目标、失焦恢复和来源隔离。WindowsDX 与 DesktopGL 关闭后设备、后端与原生窗口均为零。这些检查没有操作真人输入法词库或系统剪贴板，具体候选窗口仍需在目标输入法复验。
+
 ## 从源码调试
 
 调试版编辑器可通过进程环境变量 `BGB_DEBUG_PLAYER` 指定独立调试 Player 的完整可执行文件路径。未配置或使用相对路径时沿用原工具包与开发目录查找顺序。与运行插件一起调试时，用既有的 `BGB_RUNTIME_PLUGIN_STORE` 指向本次调试安装的插件目录。路径属于宿主配置，不写入游戏包。启动外部调试需要用 `-p:EnableEditorDebug=true` 编译的 Player。编辑器应用试玩支持当前工作区草稿，重新开始试玩才会加载新快照。

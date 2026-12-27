@@ -19,6 +19,7 @@ public sealed class ApplicationViewport : PlatformViewport
         RouteWheelToView = description.Input.HasFlag(ViewInputOptions.Wheel);
         if (description.Input.HasFlag(ViewInputOptions.SecondaryButton)) UsesSecondaryPointer = (_, _) => true;
         var extended = description.Input.HasFlag(ViewInputOptions.Keyboard);
+        if (view is IApplicationTextInput editor) TextBridge = new(() => editor.TextInput, Submit);
         MapKey = (key, control, alt) => alt || control ? null : key switch
         {
             0x25 => "left", 0x26 => "up", 0x27 => "right", 0x28 => "down", 0x20 => "space", 0x1B => "escape",
@@ -33,7 +34,8 @@ public sealed class ApplicationViewport : PlatformViewport
             _ => null
         };
         Input+=(kind,x,y)=>{if(kind=="error")ApplicationError?.Invoke(Error ?? "Rendering failed");else Submit(new(kind,x,y));};
-        KeyChanged+=(key,pressed)=>Submit(new(pressed?"key-down":"key-up",Key:key));
+        KeyChanged+=(key,pressed)=>Submit(new(pressed?"key-down":"key-up",Key:key)
+            {Shift = TextBridge != null && ShiftPressed, TextSession = TextBridge?.Session});
     }
     private static ViewportComposition Composition(IApplicationView view)
     {

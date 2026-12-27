@@ -9,4 +9,5 @@
     <Content Include="../../samples/cursed-investigators/assets/fonts/noto-sans-cjk-sc/NotoSansCJKsc-Regular.otf" Link="assets/font.otf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup><Compile Include="../Rendering.Graphics/LayerChecks.cs" Link="LayerChecks.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../Rendering.Graphics/TextInputChecks.cs" Link="TextInputChecks.cs" /></ItemGroup>
 </Project>

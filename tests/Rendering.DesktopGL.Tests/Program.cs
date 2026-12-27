@@ -98,6 +98,7 @@ public sealed class Probe : Avalonia.Application
             Check(DesktopGlBackend.LiveDevices==2,"Canceled initialization leaked a device");
             one.Dispose();two.Dispose();panel.Children.Clear();await Task.WhenAll(one.Shutdown,two.Shutdown);
             Check(DesktopGlBackend.LiveDevices==0 && DesktopGlBackend.LiveBackends==0,"Graphics resources survived final shutdown");
+            await TextInputChecks.Verify(panel, configuration);
             var failedPlugin=RenderingPlugin.Backend(new("failure","1","windows-x64",false),()=>new BrokenBackend());
             var failed=new PlatformViewport(Config(failedPlugin));panel.Children.Add(failed);
             for(var i=0;i<100 && failed.Error==null;i++)await Task.Delay(30);
