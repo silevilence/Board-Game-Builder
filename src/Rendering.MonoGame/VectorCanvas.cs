@@ -4,7 +4,7 @@ namespace BoardGame.Rendering;
 
 /// <summary>Short-lived drawing context. Skia resources never cross a device/thread boundary.</summary>
 internal sealed partial class VectorCanvas(SKCanvas target, SKTypeface regular, SKTypeface strong,
-    SvgPictures? pictures = null) : IVectorCanvas, IDisposable
+    SvgPictures? pictures = null, LayerFonts? faces = null) : IVectorCanvas, IDisposable
 {
     private readonly int thread = Environment.CurrentManagedThreadId;
     private bool disposed;
@@ -58,7 +58,10 @@ internal sealed partial class VectorCanvas(SKCanvas target, SKTypeface regular, 
     public float Measure(string text, float size, bool bold = false)
     {
         Check();
-        font.Typeface = bold ? strong : regular;
+        var fallback = faces?.Content(bold) ?? (bold ? strong : regular);
+        var local = faces?.Installed(bold);
+        font.Typeface = local ?? fallback;
+        if (local != null && !font.ContainsGlyphs(text.AsSpan())) font.Typeface = fallback;
         font.Size = size;
         return font.MeasureText(text);
     }

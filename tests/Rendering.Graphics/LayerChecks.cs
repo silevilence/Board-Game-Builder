@@ -19,8 +19,30 @@ internal sealed class LayerChecks
     private int frames;
     private long repeatedIconBytes;
 
-    public LayerChecks()
+    private readonly CanvasTexture[] fontLayers;
+
+    public LayerChecks(ReadOnlyMemory<byte> data)
     {
+        var face = new CanvasFont(data.Span);
+        using var encoded = SKData.CreateCopy(data.Span);
+        using var bundled = SKTypeface.FromData(encoded);
+        using var installed = SKFontManager.Default.MatchFamily("Arial", SKFontStyle.Normal);
+        const string mixed = "A 窗口测试";
+        const string letters = "WAia1mm";
+        using var expected = new SKFont(bundled, 22) { Edging = SKFontEdging.Antialias, Subpixel = true };
+        var bundledMixed = expected.MeasureText(mixed);
+        var bundledLatin = expected.MeasureText(letters);
+        expected.Typeface = installed ?? bundled;
+        var localLatin = expected.MeasureText(letters);
+        var localMixed = expected.ContainsGlyphs(mixed.AsSpan()) ? expected.MeasureText(mixed) : bundledMixed;
+        CanvasTexture Test(string? family, float latin, float chinese) => new(90, 24, c =>
+        {
+            if (Math.Abs(c.Measure(letters, 22) - latin) > .01f || Math.Abs(c.Measure(mixed, 22) - chinese) > .01f)
+                throw new Exception($"Unexpected canvas typeface for {family ?? "content"}");
+            c.Text(mixed, 0, 0, 22, DrawColor.White, maxWidth: 88);
+        }) { Font = face, SystemFamily = family };
+        fontLayers = [Test(null,bundledLatin,bundledMixed),Test("Arial",localLatin,localMixed),
+            Test("MissingFamily-X1975",bundledLatin,bundledMixed),Test(null,bundledLatin,bundledMixed)];
         layer = new(64, 64, c =>
         {
             canvas = c;
@@ -71,6 +93,7 @@ internal sealed class LayerChecks
     {
         frames++;
         lease = drawing as IDrawLayers ?? throw new Exception("Layer capability missing");
+        for (int i=0; i<fontLayers.Length; i++) lease.Layer(new(215,180+24*i,90,24),fontLayers[i]);
         lease.Layer(new(20, 220, 64, 64), layer);
         lease.Layer(new(20, 268, 31, 15), tint);
         lease.Scene(new(104, 220, 64, 64), scene);

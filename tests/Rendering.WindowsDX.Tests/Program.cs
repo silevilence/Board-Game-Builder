@@ -55,7 +55,7 @@ public sealed class Probe : Avalonia.Application
         PlatformViewport Create(int column)
         {
             var view=new PlatformViewport(configuration) {MapKey=(key,_,_)=>key==0x41?"a":null};Grid.SetColumn(view,column);
-            var checks = new LayerChecks();
+            var checks = new LayerChecks(files["font.otf"]);
             layers.Add(view, checks);
             view.Paint=draw=>
             {

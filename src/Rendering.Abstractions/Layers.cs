@@ -16,6 +16,28 @@ public sealed class CanvasTexture(int width, int height, Action<IVectorCanvas> p
     public int Width { get; } = width is > 0 and <= 4096 ? width : throw new ArgumentOutOfRangeException(nameof(width));
     public int Height { get; } = height is > 0 and <= 4096 ? height : throw new ArgumentOutOfRangeException(nameof(height));
     public Action<IVectorCanvas> Paint { get; } = paint ?? throw new ArgumentNullException(nameof(paint));
+    /// <summary>Optional package typefaces used for Measure and Text, including fallback from SystemFamily.</summary>
+    public CanvasFont? Font { get; init; }
+    /// <summary>Prefer this locally installed family when it covers the entire text run.</summary>
+    public string? SystemFamily { get; init; }
+}
+
+/// <summary>Owned, immutable font data. Share one instance across textures. No platform or path references.</summary>
+public sealed class CanvasFont
+{
+    private readonly byte[] regular;
+    private readonly byte[] bold;
+    public ReadOnlySpan<byte> Regular => regular;
+    public ReadOnlySpan<byte> Bold => bold;
+
+    public CanvasFont(ReadOnlySpan<byte> regular, ReadOnlySpan<byte> bold = default)
+    {
+        const int limit = 32 * 1024 * 1024;
+        if (regular.Length is 0 or > limit) throw new ArgumentOutOfRangeException(nameof(regular));
+        if (bold.Length > limit) throw new ArgumentOutOfRangeException(nameof(bold));
+        this.regular = regular.ToArray();
+        this.bold = bold.ToArray();
+    }
 }
 
 public enum TextAnchor { Left, Center, Right }

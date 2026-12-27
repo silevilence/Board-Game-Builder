@@ -13,6 +13,7 @@ internal sealed class LayerRenderer(GraphicsDevice device, SpriteBatch batch, bo
     private readonly SKTypeface regular = SKTypeface.FromFamilyName("Microsoft YaHei UI", SKFontStyle.Normal);
     private readonly SKTypeface bold = SKTypeface.FromFamilyName("Microsoft YaHei UI", SKFontStyle.Bold);
     private readonly SvgPictures pictures = new();
+    private readonly LayerFonts fonts = new();
     private readonly BasicEffect effect = new(device) { LightingEnabled = true, PreferPerPixelLighting = false };
     private readonly Dictionary<(CanvasTexture Image, bool Mipmaps), Surface> images = [];
     private readonly Dictionary<MeshPart, VertexBuffer> geometry = [];
@@ -29,7 +30,7 @@ internal sealed class LayerRenderer(GraphicsDevice device, SpriteBatch batch, bo
     private sealed class Surface(GraphicsDevice device, int width, int height, bool mipmaps, SurfaceFormat format) : IDisposable
     {
         public readonly Texture2D Texture = new(device, width, height, mipmaps, format);
-        public void Upload(CanvasTexture source, SKTypeface regular, SKTypeface bold, SvgPictures pictures)
+        public void Upload(CanvasTexture source, SKTypeface regular, SKTypeface bold, SvgPictures pictures, LayerFonts fonts)
         {
             // A scene can contain many large textures. Retain only the GPU copy between frames.
             int length = checked(width * height * 4);
@@ -43,7 +44,8 @@ internal sealed class LayerRenderer(GraphicsDevice device, SpriteBatch batch, bo
                     var info = new SKImageInfo(width, height, color, SKAlphaType.Premul);
                     using var surface = SKSurface.Create(info, pin.AddrOfPinnedObject(), info.RowBytes)
                         ?? throw new InvalidOperationException("Could not create the raster surface");
-                    using var vector = new VectorCanvas(surface.Canvas, regular, bold, pictures);
+                    fonts.Select(source);
+                    using var vector = new VectorCanvas(surface.Canvas, regular, bold, pictures, fonts);
                     surface.Canvas.Clear(SKColors.Transparent);
                     source.Paint(vector);
                 }
@@ -92,7 +94,7 @@ internal sealed class LayerRenderer(GraphicsDevice device, SpriteBatch batch, bo
             spare = null;
         }
         else surface = new(device, source.Width, source.Height, mipmaps, format);
-        try { surface.Upload(source, regular, bold, pictures); }
+        try { surface.Upload(source, regular, bold, pictures, fonts); }
         catch { surface.Dispose(); throw; }
         images.Add(key, surface);
         return surface.Texture;
@@ -224,6 +226,7 @@ internal sealed class LayerRenderer(GraphicsDevice device, SpriteBatch batch, bo
         foreach (var buffer in geometry.Values) buffer.Dispose();
         spare?.Dispose();
         effect.Dispose();
+        fonts.Dispose();
         pictures.Dispose();
         regular.Dispose();
         bold.Dispose();

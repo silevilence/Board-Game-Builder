@@ -14,6 +14,13 @@ foreach(var assembly in new[]{typeof(IDraw2D).Assembly,typeof(RenderingHost).Ass
     Check(!assembly.GetReferencedAssemblies().Any(a=>a.Name is "Kernel.Abstractions" or "Kernel" or "Runtime" or "MonoGame.Framework" or "Avalonia.Base"),"Rendering contracts depend on board/platform implementation");
 Reject(() => new CanvasTexture(0, 1, _ => { }), "width");
 Reject(() => new CanvasTexture(1, 4097, _ => { }), "height");
+Reject(() => new CanvasFont([]), "regular");
+byte[] regular = [1, 2], heavy = [3, 4];
+var faces = new CanvasFont(regular, heavy);
+regular[0] = heavy[0] = 0;
+var sampleLayer = new CanvasTexture(1, 1, _ => { }) { Font = faces, SystemFamily = "Example" };
+Check(sampleLayer.Font.Regular[0] == 1 && sampleLayer.Font.Bold[0] == 3, "Canvas fonts must own both buffers");
+Check(new CanvasTexture(1, 1, _ => { }) is { Font: null, SystemFamily: null }, "Existing layers use platform defaults");
 Reject(() => new MeshPart([], DrawColor.White), "triangle list");
 Reject(() => new MeshPart([default, default], DrawColor.White), "triangle list");
 var source = new MeshVertex[3];
