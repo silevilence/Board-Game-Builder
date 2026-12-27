@@ -31,9 +31,17 @@ public interface IApplicationTextInput
     TextInputRequest? TextInput { get; }
 }
 
+/// <summary>The visible client rectangle in logical canvas coordinates, including
+/// any area outside the preferred canvas exposed by the current camera.</summary>
+public readonly record struct CanvasBounds(float X,float Y,float Width,float Height);
+
 public interface IApplicationView
 {
     ApplicationViewDescription Description {get;}
+    /// <summary>Optionally bind drawing, input and text to a single viewport. Read
+    /// visibleCanvas on the viewport thread only. The default preserves the shared
+    /// view and its fixed layout. Binding must not start another simulation.</summary>
+    IApplicationView ForViewport(Func<CanvasBounds> visibleCanvas) => this;
     ViewInput? Translate(ViewportInput input);
     void Draw(IDraw2D drawing,RenderFrame frame);
 }

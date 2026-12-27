@@ -10,11 +10,14 @@ public sealed class ApplicationViewport : PlatformViewport
     private readonly IApplicationView view;
     private readonly string inputSource=Guid.NewGuid().ToString("N");
     public event Action<string>? ApplicationError;
-    public ApplicationViewport(GraphicsConfiguration graphics,RuntimeHost instance) : this(graphics,instance,instance.Service<IApplicationView>(ApplicationViewPlugin.Capability)){}
-    private ApplicationViewport(GraphicsConfiguration graphics,RuntimeHost instance,IApplicationView view) : base(graphics,Composition(view))
+    public ApplicationViewport(GraphicsConfiguration graphics,RuntimeHost instance) : base(graphics)
     {
-        this.instance=instance;this.view=view;var description=view.Description;
+        this.instance=instance;
+        var application = instance.Service<IApplicationView>(ApplicationViewPlugin.Capability);
+        var description = application.Description;
         Background=description.Background;Canvas(description.Width,description.Height,true);
+        view = application.ForViewport(() => VisibleCanvas);
+        Presentation = Composition(view);
         PresentationRate=description.PreferredFrameRate;
         FixedCanvas = description.Input.HasFlag(ViewInputOptions.FixedCanvas);
         RouteWheelToView = description.Input.HasFlag(ViewInputOptions.Wheel);

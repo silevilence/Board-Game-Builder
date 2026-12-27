@@ -132,6 +132,8 @@ FreeCell 原来由 classic 样式硬编码的标题、区域说明和皇冠已�
 
 Sample.Motion 与 motion-lab 提供独立内容、update 和 application.view；ApplicationWindow、ApplicationViewport 只消费通用契约。ApplicationPump 每实例一份，固定步进由 Driver 负责，暂停完成会等待活动更新提交，单步一次固定逻辑时间。绘制从不可变快照读取，多个视口不创建多个 pump。平台输入带来源，失焦和关闭只取消该来源的持续按键。
 
+应用需要填满不同宽高比的窗口时，可实现 `IApplicationView.ForViewport`，为每个视口返回独立的展示对象。宿主沿用实例视图的 Description，仅在当前视口线程读 `visibleCanvas()`。首帧前返回首选画布，之后返回用当前相机逆变换得到的可见矩形。固定画布居中时，宽窗口的 X 或高窗口的 Y 可以为负数。绘制、指针转换和 `IApplicationTextInput.TextInput` 使用同一份视口布局。应用应只从已发布帧读取模拟状态，不保存窗口到实例中。未实现此方法的视图沿用原对象。
+
 实时应用可在 `ApplicationViewDescription.PreferredFrameRate` 设置每秒 1 到 120 次的目标刷新频率。默认 0 保留平台原有的 33 毫秒调度。显式设置后，每个视口按墙钟独立投递绘制请求，只保留一次待绘制请求，绘制仍在图形线程。耗时长的帧不会堆积，也不会增加模拟步数。挂起、关闭或切换后端时，上一代尚未执行的请求失效。
 
 矢量图层应在内容未变时复用 `CanvasTexture`。动画层重复绘制的小型静态 SVG 由当前后端按完整字节内容复用绘制指令。输入上限为 4 KiB、图形记录估算上限为 64 KiB，每个图层渲染器最多保留 64 项。较大的图形仍按原有约束直接绘制。解析失败的输入不缓存，底层资源随设备释放。

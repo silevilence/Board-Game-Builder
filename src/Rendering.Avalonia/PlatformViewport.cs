@@ -26,7 +26,15 @@ public class PlatformViewport : NativeControlHost, IDisposable
     public event Action? Disposed;
     public event Action? GraphicsChanged;
     public string? ActiveBackend=>renderScope==null?null:configuration.Startup.Plugins.Single().Id;
-    private readonly ViewportComposition? presentation;
+    private protected ViewportComposition? Presentation
+    {
+        get;
+        init => field = value == null ? null : value with
+        {
+            Plugins = value.Plugins.Select(p => p with { Configuration = p.Configuration.Clone() }).ToArray(),
+            Catalog = value.Catalog.ToArray()
+        };
+    }
     private DrawingTarget drawing=new();
     public Action<RuntimeHost>? ConfigureScope {get;init;}
     private GraphicsWindowHost? graphicsHost;
@@ -45,6 +53,9 @@ public class PlatformViewport : NativeControlHost, IDisposable
     public float Zoom { get; private set; } = 1;
     public float PanX { get; private set; }
     public float PanY { get; private set; }
+    private protected CanvasBounds VisibleCanvas => width > 0 && height > 0
+        ? new(-PanX / Zoom, -PanY / Zoom, width / Zoom, height / Zoom)
+        : new(0, 0, canvasWidth, canvasHeight);
     public int Frames { get; private set; }
     public int CachedImages=>surface?.Metrics.Images ?? 0;
     public RenderMetrics Metrics=>surface?.Metrics ?? new(0,0,0);
@@ -81,8 +92,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
     {
         this.configuration=configuration with {Startup=configuration.Startup with {
             Plugins=configuration.Startup.Plugins.Select(p=>p with {Configuration=p.Configuration.Clone()}).ToList()},Catalog=configuration.Catalog.ToArray()};
-        this.presentation=presentation==null?null:presentation with {
-            Plugins=presentation.Plugins.Select(p=>p with {Configuration=p.Configuration.Clone()}).ToArray(),Catalog=presentation.Catalog.ToArray()};
+        Presentation = presentation;
         procedure = ProcessMessage;
         Focusable=true;
         timer = new(Render);
@@ -219,7 +229,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
             {var output=scope.Service<IDrawingTarget>("render.target");scope.Render("draw",_=>output.Draw(draw=>Paint?.Invoke(draw)));})
                 {Execution=new(HostMode.Graphical,RuntimeScope.Viewport,[new("draw",ApplicationPhase.Render)])};
             BoardGame.Kernel.RuntimePluginSelection Select(RuntimePluginDefinition p)=>new(p.Id,p.Version,p.Api,BoardGame.Kernel.RuntimeConfiguration.Empty);
-            var content=presentation ?? new ViewportComposition([Select(callback)],[callback]);
+            var content=Presentation ?? new ViewportComposition([Select(callback)],[callback]);
             var suppliedTarget=content.Catalog.Any(p=>p.Provides.Contains("render.target"));
             var startup=configuration.Startup with {Plugins=[..configuration.Startup.Plugins,..(suppliedTarget?Array.Empty<BoardGame.Kernel.RuntimePluginSelection>():[Select(target)]),..content.Plugins]};
             var next=await RuntimeHost.StartScopedAsync(startup,[..configuration.Catalog,..(suppliedTarget?Array.Empty<RuntimePluginDefinition>():[target]),..content.Catalog],[],HostMode.Graphical,

@@ -7,6 +7,32 @@ using BoardGame.Runtime;
 internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
 {
     private readonly List<ViewportInput> events = [];
+    private readonly List<Bound> views = [];
+    private sealed class Bound(TextInputChecks owner, Func<CanvasBounds> canvas) : IApplicationView, IApplicationTextInput
+    {
+        public CanvasBounds Initial { get; } = canvas();
+        public CanvasBounds Painted { get; private set; }
+        public CanvasBounds Translated { get; private set; }
+        public CanvasBounds Measured { get; private set; }
+        public ApplicationViewDescription Description => owner.Description;
+        public void Draw(IDraw2D drawing, RenderFrame frame) => Painted = canvas();
+        public ViewInput? Translate(ViewportInput input)
+        {
+            Translated = canvas();
+            return owner.Translate(input);
+        }
+        public TextInputRequest? TextInput
+        {
+            get { Measured = canvas(); return owner.TextInput; }
+        }
+    }
+
+    public IApplicationView ForViewport(Func<CanvasBounds> canvas)
+    {
+        var bound = new Bound(this, canvas);
+        views.Add(bound);
+        return bound;
+    }
     public TextInputRequest? TextInput { get; set; }
     public ApplicationViewDescription Description => new("Input", 640, 480, DrawColor.Black)
         { Input = ViewInputOptions.FixedCanvas | ViewInputOptions.Keyboard, PreferredFrameRate = 60 };
@@ -36,12 +62,27 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
         var second = new ApplicationViewport(graphics, runtime);
         try
         {
+            Check(editor.views.Count == 2 && editor.views.All(v => v.Initial == new CanvasBounds(0, 0, 640, 480)),
+                "Viewport binding did not start at the preferred size");
+            first.Width = 154;
+            first.Height = 74;
+            second.Width = 110;
+            second.Height = 140;
             Grid.SetColumn(second, 1);
             panel.Children.Add(first);
             panel.Children.Add(second);
             for (int i = 0; i < 150 && (first.Frames == 0 || second.Frames == 0); i++)
                 await Task.Delay(30);
             Check(first.Frames > 0 && second.Frames > 0, first.Error ?? second.Error ?? "Text view did not draw");
+            var wide = editor.views[0];
+            var tall = editor.views[1];
+            Check(wide.Painted.X < -20 && Math.Abs(wide.Painted.Height - 480) < .1f &&
+                tall.Painted.Y < -20 && Math.Abs(tall.Painted.Width - 640) < .1f,
+                $"Different aspect ratios shared a canvas: {wide.Painted}, {tall.Painted}");
+            var otherCanvas = tall.Painted;
+            first.Height = 136;
+            for (int i = 0; i < 80 && wide.Painted.Y > -10; i++) await Task.Delay(25);
+            Check(wide.Painted.Y < -10 && tall.Painted == otherCanvas, "Resize crossed viewport bindings");
             await first.SuspendGraphics();
             var stopped = first.Frames;
             var running = second.Frames;
@@ -55,6 +96,9 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
             void Type(string text) { foreach (char letter in text) Send(0x102, letter); }
             Send(7);
             Check(InputContext(first.NativeHandle) == 0, "Physical input left IME enabled");
+            first.Submit(new("move", 4, 8));
+            Check(wide.Translated == wide.Painted && wide.Measured == wide.Painted &&
+                editor.views.Count == 2, "Input, text or attachment used a stale layout");
             Send(0x100, 0x41);
             Send(0x101, 0x41);
             Type("a字");
