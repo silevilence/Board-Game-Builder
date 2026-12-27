@@ -49,6 +49,7 @@ public interface IWorkspaceSave
 public sealed class ProjectView : IAuthorFiles
 {
     private readonly Dictionary<string, byte[]> files;
+    private readonly ProjectExclusions exclusions;
     private readonly Dictionary<string, FileBaseline> reads = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EnumerationBaseline> enumerations = new(StringComparer.OrdinalIgnoreCase);
     public ProjectSource Source { get; }
@@ -62,6 +63,8 @@ public sealed class ProjectView : IAuthorFiles
             ProjectPaths.Validate(path);
             if (!files.TryAdd(path, bytes.ToArray())) throw new InvalidDataException("Duplicate project path: " + path);
         }
+        exclusions = new(files.GetValueOrDefault(ProjectExclusions.FileName));
+        foreach (var path in files.Keys) exclusions.Check(path);
         Source = new(identity, Version(files));
     }
     public IReadOnlyList<string> Paths => Enumerate();
@@ -87,14 +90,33 @@ public sealed class ProjectView : IAuthorFiles
         var edits = changes.Select(p =>
         {
             Observe(p.Key);
+            exclusions.Check(p.Key);
             if (!targets.Add(p.Key)) throw new InvalidDataException("Duplicate change path: " + p.Key);
             return new FileChange(p.Key, p.Value?.ToArray(), reads[p.Key].Hash);
         }).ToArray();
+        if (files.ContainsKey(ProjectExclusions.FileName)) Observe(ProjectExclusions.FileName);
         return new(requestId, Source, edits, reads.Values.ToArray(), enumerations.Values.ToArray()) { Intent = Intent };
     }
     public AuthorDiagnostic[] Conflicts(ProjectChanges changes)
     {
         var errors = new List<AuthorDiagnostic>();
+        foreach (var proposal in changes.Files)
+        {
+            if (exclusions.Contains(proposal.Path))
+                errors.Add(new("project.excluded", "Target is outside the authoring scope", proposal.Path));
+            if (!proposal.Path.Equals(ProjectExclusions.FileName, StringComparison.OrdinalIgnoreCase)) continue;
+            if (files.TryGetValue(proposal.Path, out var previous))
+            {
+                if (proposal.Content == null || !previous.AsSpan().SequenceEqual(proposal.Content))
+                    errors.Add(new("project.scope", "Change the directory list outside the workspace and reopen the project", proposal.Path));
+            }
+            else if (proposal.Content != null)
+            {
+                var next = new ProjectExclusions(proposal.Content);
+                if (files.Keys.Concat(changes.Files.Select(f => f.Path)).Any(next.Contains))
+                    errors.Add(new("project.scope", "The proposed directory list would hide project files", proposal.Path));
+            }
+        }
         if (changes.Source.Identity != Source.Identity) errors.Add(new("project.identity", "Project, profile, mode or document generation changed"));
         foreach (var baseline in changes.Reads.Concat(changes.Files.Select(f => new FileBaseline(f.Path, f.Baseline))))
         {
@@ -141,6 +163,14 @@ public static class ProjectPaths
         var result = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         if (!Directory.Exists(root)) return result;
         Resolve(root, "game.start.json");
+        var scope = Resolve(root, ProjectExclusions.FileName);
+        if (File.Exists(scope))
+        {
+            if (new FileInfo(scope).Length > ProjectExclusions.Limit)
+                throw new InvalidDataException(ProjectExclusions.FileName + ": file too large");
+            result.Add(ProjectExclusions.FileName, File.ReadAllBytes(scope));
+        }
+        var exclusions = new ProjectExclusions(result.GetValueOrDefault(ProjectExclusions.FileName));
         Visit(root, "");
         return result;
         void Visit(string directory, string prefix)
@@ -148,6 +178,8 @@ public static class ProjectPaths
             foreach (var item in new DirectoryInfo(directory).EnumerateFileSystemInfos())
             {
                 if (item.Name.Equals(".git", StringComparison.OrdinalIgnoreCase) || item.Name.Equals(".bgb-author", StringComparison.OrdinalIgnoreCase)) continue;
+                if (prefix.Length == 0 && (item is DirectoryInfo ? exclusions.Contains(item.Name + "/") :
+                    item.Name.Equals(ProjectExclusions.FileName, StringComparison.OrdinalIgnoreCase))) continue;
                 var path = prefix + item.Name;
                 Resolve(root, path);
                 if (item is DirectoryInfo) Visit(item.FullName, path + "/");

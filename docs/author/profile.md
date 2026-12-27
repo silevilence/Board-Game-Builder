@@ -2,6 +2,10 @@
 
 选择顺序：显式 `--profile <名称>`、工程 `author.profile.json` 的 `defaultProfile`、内置默认。不进行隐式合并，指定名称不存在会报错。
 
+工程与源码、构建产物放在一起时，可选用根目录的 `author.exclude.json`。例如 `["build","tests"]` 让磁盘与工作区在读取工程之前跳过这两个顶层目录。数组内只写唯一的目录名，不区分大小写，不支持通配符或相对路径。同名嵌套目录仍可使用。清单最大 16 KiB。更改范围时从文件系统修改清单后重新打开工程。
+
+清单本身计入作者工程版本。排除目录不参与作者校验、保存和另存，写入其中的请求会被拒绝。没有清单时沿用原行为。该选项只影响作者视图，不能用来放宽运行包预算或声明运行依赖。请确保所有运行依赖均在可见范围内。
+
 ```json
 {"defaultProfile":"disk","profiles":{
   "disk":{"format":1,"plugins":[{"id":"edit.disk"},{"id":"author.files"},{"id":"author.module"},{"id":"author.state"},{"id":"author.configuration"},{"id":"author.resources"},{"id":"author.validation"},{"id":"author.run"},{"id":"author.export.package"},{"id":"author.export.player"}]},

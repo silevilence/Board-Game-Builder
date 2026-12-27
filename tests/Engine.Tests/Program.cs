@@ -48,6 +48,7 @@ try
     tests.Add("export-linked-root",ExportTests.LinkedRoot);
     tests.Add("system-runtime",SystemRuntimeTests.Run);
     tests.Add("author-contract",AuthorProjectTests.Contract);
+    tests.Add("author-directories",AuthorProjectTests.Directories);
     tests.Add("author-profiles",AuthorProjectTests.Profiles);
     tests.Add("author-operations",AuthorProjectTests.Operations);
     tests.Add("author-cli",AuthorCliTests.Run);

@@ -7,6 +7,51 @@ namespace Engine.Tests;
 
 public static class AuthorProjectTests
 {
+    public static void Directories()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "author-directories-" + Guid.NewGuid());
+        try
+        {
+            var source = Path.Combine(root, "project");
+            ModuleDocument.Create().Save(source);
+            var other = Directory.CreateDirectory(Path.Combine(source, "Private"));
+            var hidden = Path.Combine(other.FullName, "private.json");
+            File.WriteAllText(hidden, "not JSON");
+            Directory.CreateDirectory(Path.Combine(source, "shared", "Private"));
+            File.WriteAllText(Path.Combine(source, "shared", "Private", "notes.txt"), "nested");
+            Check.That(ProjectPaths.Read(source).ContainsKey("Private/private.json"));
+            const string scope = "author.exclude.json";
+            var path = Path.Combine(source, scope);
+            File.WriteAllText(path, """["private"]""");
+            var doc = ModuleDocument.Open(source);
+            Check.That(doc.Paths.Contains(scope) && doc.Paths.Contains("shared/Private/notes.txt")
+                && !doc.Paths.Any(p => p.StartsWith("Private/")));
+            using var mode = new DiskEditMode(new(source, "test", "disk"));
+            var disk = mode.Read().GetAwaiter().GetResult();
+            Check.That(disk.Paths.SequenceEqual(doc.Paths));
+            Check.Throws(() => disk.Change("outside", new Dictionary<string, byte[]?> { ["PRIVATE/other"] = [1] }), "Excluded");
+            var changes = disk.Change("scope", new Dictionary<string, byte[]?> { [scope] = "[]"u8.ToArray() });
+            Check.That(mode.Apply(changes).GetAwaiter().GetResult().State == EditState.Conflict);
+            var forged = changes with { RequestId = "external", Files = [new("Private/new", [1], null)] };
+            Check.That(mode.Apply(forged).GetAwaiter().GetResult().State == EditState.Conflict);
+            Check.That(!File.Exists(Path.Combine(other.FullName, "new")));
+            doc.EditText("rules.lua", doc.Text("rules.lua") + "\n-- ok");
+            File.WriteAllText(hidden, "untouched");
+            doc.Save();
+            Check.That(File.ReadAllText(hidden) == "untouched" && !doc.Dirty);
+            var copy = Path.Combine(root, "copy");
+            doc.Save(copy);
+            Check.That(File.Exists(Path.Combine(copy, scope)) && !Directory.Exists(Path.Combine(copy, "Private")));
+            foreach (var invalid in new[] { "{}", "[\"a/b\"]", "[\"a\",\"A\"]", "[\"..\"]", "[null]", "[\".git\"]", new string(' ', 17000) })
+            {
+                File.WriteAllText(path, invalid);
+                try { ProjectPaths.Read(source); throw new Exception("Invalid project directory list accepted"); }
+                catch (InvalidDataException) { }
+            }
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
     public static void SkillInstallation()
     {
         var root=Path.Combine(Path.GetTempPath(),"bgb 技能 ' $ ` 安装-"+Guid.NewGuid());Directory.CreateDirectory(root);
