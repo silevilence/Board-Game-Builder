@@ -35,10 +35,25 @@ internal sealed class LayerChecks
         expected.Typeface = installed ?? bundled;
         var localLatin = expected.MeasureText(letters);
         var localMixed = expected.ContainsGlyphs(mixed.AsSpan()) ? expected.MeasureText(mixed) : bundledMixed;
+        var overrides = Enumerable.Range(0, 5).Select(_ => new CanvasFont(data.Span)).ToArray();
         CanvasTexture Test(string? family, float latin, float chinese) => new(90, 24, c =>
         {
             if (Math.Abs(c.Measure(letters, 22) - latin) > .01f || Math.Abs(c.Measure(mixed, 22) - chinese) > .01f)
                 throw new Exception($"Unexpected canvas typeface for {family ?? "content"}");
+            var runs = c as ICanvasTextRuns ?? throw new Exception("Text run overrides missing");
+            foreach (var item in overrides)
+            {
+                var style = new CanvasTextStyle(item, "Arial");
+                if (Math.Abs(runs.Measure(style, letters, 22) - localLatin) > .01f ||
+                    Math.Abs(runs.Measure(style, mixed, 22) - localMixed) > .01f ||
+                    Math.Abs(runs.Measure(new CanvasTextStyle(item), letters, 22, true) - bundledLatin) > .01f)
+                    throw new Exception("Mixed font runs do not respect fallback");
+                runs.Text(style, letters, 0, 0, 22, DrawColor.White, maxWidth: 88);
+            }
+            try { runs.Measure(new CanvasTextStyle(new CanvasFont([1, 2, 3])), letters, 22); throw new Exception("Invalid font accepted"); }
+            catch (InvalidDataException) { }
+            if (Math.Abs(c.Measure(letters, 22) - latin) > .01f)
+                throw new Exception("Text run changed the texture default");
             c.Text(mixed, 0, 0, 22, DrawColor.White, maxWidth: 88);
         }) { Font = face, SystemFamily = family };
         fontLayers = [Test(null,bundledLatin,bundledMixed),Test("Arial",localLatin,localMixed),
@@ -116,6 +131,8 @@ internal sealed class LayerChecks
             At(136, 252) is not { Red: > 105, Green: > 175, Blue: < 70 } || At(195, 240).Blue < 185)
             throw new Exception($"Bad layer, clip, scene depth or sprite state: {At(30,248)} {At(59,227)} {At(136,252)} {At(195,240)}");
         try { canvas!.Rect(0, 0, 1, 1, DrawColor.Black); throw new Exception("Canvas escaped callback"); }
+        catch (ObjectDisposedException) { }
+        try { ((ICanvasTextRuns)canvas!).Measure(default, "A", 12); throw new Exception("Font run escaped callback"); }
         catch (ObjectDisposedException) { }
         try { lease!.Layer(new(0, 0, 1, 1), layer); throw new Exception("Layer lease escaped frame"); }
         catch (InvalidOperationException ex) when (ex.Message.Contains("expired")) { }

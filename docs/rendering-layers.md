@@ -6,7 +6,9 @@
 
 `CanvasTexture.Font` 可指定 `new CanvasFont(regularBytes, boldBytes)`。使用已声明的内容字节，单个字库上限 32 MiB。省略粗体则复用常规字形。实例会复制字节，应在多层和连续帧间共享。字体授权与随附说明由资源提供者负责。
 
-`CanvasTexture.SystemFamily` 可优先指定系统字体族名。找不到该族或缺少本次文字所需字形时，整段回退至该纹理的 `Font`，未指定时用后端默认字体。`Measure` 和 `Text` 按同一规则选择。此选项不改变静态 SVG 的绘制。设备只保留最近一对内容字体与一对系统字体，切换后应提交新的纹理实例。两种配置均可省略。
+`CanvasTexture.SystemFamily` 可优先指定系统字体族名。找不到该族或缺少本次文字所需字形时，整段回退至该纹理的 `Font`，未指定时用后端默认字体。`Measure` 和 `Text` 按同一规则选择。此选项不改变静态 SVG 的绘制。两种配置均可省略。
+
+一张纹理上需要混排时，可检查回调内的画布是否实现 `ICanvasTextRuns`。给 `Measure` 和 `Text` 的首参数传同一个 `new CanvasTextStyle(font, systemFamily)`，仅本次调用使用指定字库。省略系统字体族时直接用指定的内容字库，内容字体为 null 时使用设备默认回退。后续普通文字仍使用纹理配置。每台设备分开缓存最近四组内容字体与四组系统字体族，按最近使用顺序淘汰。文本或配置发生变化应提交新纹理。
 
 在 `IApplicationView.Draw` 的回调内检查 `drawing is IDrawLayers`，按顺序调用 `Layer`、`Scene` 或原有绘制方法。仅实现 `IDraw2D` 的后端仍可工作。若应用必须使用图层，缺失时应明确报告所需能力。
 

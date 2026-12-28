@@ -42,6 +42,17 @@ public sealed class CanvasFont
 
 public enum TextAnchor { Left, Center, Right }
 
+/// <summary>Typeface selection for one text run. A null font uses the device default.</summary>
+public readonly record struct CanvasTextStyle(CanvasFont? Font, string? SystemFamily = null);
+
+/// <summary>Optional per-run override of the texture font. Does not change subsequent drawing.</summary>
+public interface ICanvasTextRuns
+{
+    float Measure(CanvasTextStyle style, string text, float size, bool bold = false);
+    void Text(CanvasTextStyle style, string text, float x, float y, float size, DrawColor color,
+        TextAnchor align = TextAnchor.Left, bool bold = false, float maxWidth = float.PositiveInfinity);
+}
+
 /// <summary>Valid only during CanvasTexture.Paint on the graphics thread.
 /// Pixel coordinates, y down. Stroke 0 means fill. Text is aligned to the top of the line.</summary>
 public interface IVectorCanvas

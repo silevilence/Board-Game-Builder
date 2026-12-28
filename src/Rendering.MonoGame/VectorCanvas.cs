@@ -4,7 +4,7 @@ namespace BoardGame.Rendering;
 
 /// <summary>Short-lived drawing context. Skia resources never cross a device/thread boundary.</summary>
 internal sealed partial class VectorCanvas(SKCanvas target, SKTypeface regular, SKTypeface strong,
-    SvgPictures? pictures = null, LayerFonts? faces = null) : IVectorCanvas, IDisposable
+    SvgPictures? pictures = null, LayerFonts? faces = null) : IVectorCanvas, ICanvasTextRuns, IDisposable
 {
     private readonly int thread = Environment.CurrentManagedThreadId;
     private bool disposed;
@@ -55,11 +55,14 @@ internal sealed partial class VectorCanvas(SKCanvas target, SKTypeface regular, 
         Canvas.DrawPath(path, Paint(color, stroke));
     }
 
-    public float Measure(string text, float size, bool bold = false)
+    public float Measure(string text, float size, bool bold = false) =>
+        Measure(faces?.Default ?? default, text, size, bold);
+
+    public float Measure(CanvasTextStyle style, string text, float size, bool bold = false)
     {
         Check();
-        var fallback = faces?.Content(bold) ?? (bold ? strong : regular);
-        var local = faces?.Installed(bold);
+        var fallback = faces?.Content(style, bold) ?? (bold ? strong : regular);
+        var local = faces?.Installed(style, bold);
         font.Typeface = local ?? fallback;
         if (local != null && !font.ContainsGlyphs(text.AsSpan())) font.Typeface = fallback;
         font.Size = size;
@@ -67,10 +70,15 @@ internal sealed partial class VectorCanvas(SKCanvas target, SKTypeface regular, 
     }
 
     public void Text(string text, float x, float y, float size, DrawColor color,
+        TextAnchor align = TextAnchor.Left, bool bold = false, float maxWidth = float.PositiveInfinity) =>
+        Text(faces?.Default ?? default, text, x, y, size, color, align, bold, maxWidth);
+
+    public void Text(CanvasTextStyle style, string text, float x, float y, float size, DrawColor color,
         TextAnchor align = TextAnchor.Left, bool bold = false, float maxWidth = float.PositiveInfinity)
     {
+        Check();
         if (text.Length == 0 || maxWidth <= 0) return;
-        var width = Measure(text, size, bold);
+        var width = Measure(style, text, size, bold);
         var anchor = align switch { TextAnchor.Center => SKTextAlign.Center, TextAnchor.Right => SKTextAlign.Right, _ => SKTextAlign.Left };
         var metrics = font.Metrics;
         Canvas.Save();
