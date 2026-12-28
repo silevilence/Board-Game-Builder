@@ -55,7 +55,9 @@ public static class ApplicationDebugProtocol
     public static async Task Serve(ApplicationCatalog catalog,Func<RuntimeHost,Task>? opened=null,CancellationToken cancellation=default,
         Func<ContentSnapshot,ApplicationCatalog>? resolveCatalog=null,Func<Task>? closing=null)
     {
-        var start=JsonSerializer.Deserialize<ApplicationDebugStart>(await Read(Console.In,cancellation).WaitAsync(cancellation),Json) ?? throw new InvalidDataException("Missing debug handshake");
+        using var input=Console.OpenStandardInput();
+        var channel=new ApplicationDebugPipe(input);
+        var start=await channel.ReadStart(cancellation).WaitAsync(cancellation);
         if(start.Api!=1)throw new InvalidDataException("Application debug API mismatch");
         await using var session=await ApplicationDebugSession.Start(resolveCatalog?.Invoke(start.Content) ?? catalog,start.Content);
         try
@@ -65,7 +67,7 @@ public static class ApplicationDebugProtocol
         while(true)
         {
             string operation;
-            try{operation=await Read(Console.In,cancellation).WaitAsync(cancellation);}catch(EndOfStreamException){return;}
+            try{operation=await channel.ReadCommand(cancellation).WaitAsync(cancellation);}catch(EndOfStreamException){return;}
             if(operation=="stop")return;
             try {await Reply(await session.SendAsync(operation));}
             catch(Exception error){await Reply(new("error",0,0,true,Error:error.Message));}
@@ -90,14 +92,14 @@ public sealed class ExternalApplicationDebugSession : IApplicationDebugSession
     {
         if(!File.Exists(executable))throw new FileNotFoundException("Debug Player not found",executable);
         var info=new ProcessStartInfo(Path.GetFullPath(executable)){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,WorkingDirectory=AppContext.BaseDirectory};
+        info.StandardInputEncoding=new System.Text.UTF8Encoding(false);
         info.ArgumentList.Add("--editor-application-debug");
         foreach(var argument in additionalArguments ?? [])info.ArgumentList.Add(argument);
         var client=new ExternalApplicationDebugSession(Process.Start(info) ?? throw new IOException("Debug Player failed to start"));
         try
         {
-            var json=JsonSerializer.Serialize(new ApplicationDebugStart(1,snapshot),ApplicationDebugProtocol.Json);
-            if(json.Length>ApplicationDebugProtocol.MaxLine)throw new InvalidDataException("Application debug handshake too large");
-            await client.process.StandardInput.WriteLineAsync(json.AsMemory(),cancellation);await client.process.StandardInput.FlushAsync(cancellation);
+            var channel=new ApplicationDebugPipe(client.process.StandardInput.BaseStream);
+            await channel.WriteStart(new ApplicationDebugStart(1,snapshot),cancellation);
             _=await client.Read(cancellation);return client;
         }
         catch {await client.DisposeAsync();throw;}

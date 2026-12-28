@@ -1,1 +1,1 @@
-<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../Application.Core/Application.Core.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../Application.Core/Application.Core.csproj" /><InternalsVisibleTo Include="Application.Debug.Tests" /></ItemGroup></Project>

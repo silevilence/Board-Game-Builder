@@ -152,7 +152,7 @@ Player.Board 承接原开局、种子、席位、控制方式、热座交接、�
 
 原 SessionController 改名 BoardSessionController，由 play.board.sessions 提供 `board.sessions`，桌游视口使用 `board.viewports`。桌游控制、Lua 重载、命令时间轴、身份与流程调试仍消费原 IDebugSession，纯展示面板不会取得额外玩家权限。原扩展使用这些旧类型时须重新构建，并将依赖键改为 board.sessions／board.viewports；Editor.SamplePlugin 及其清单已同步。通用面板不显示桌游指令，不支持的内容保留文件编辑。
 
-Application.Debug 定义通用作者调试契约；嵌入与独立 Player 共享同一应用时钟、暂停及单步逻辑。外部传输只用继承的标准输入输出，校验内容快照和获准目录，不监听网络；收到首个实际图形帧后完成握手。关闭正常发送 stop 并等待退出，超时才终止自己创建的子进程。运行程序集不引用 Editor 或编辑器专用 CordiSharp 插件。
+Application.Debug 定义通用作者调试契约；嵌入与独立 Player 共享同一应用时钟、暂停及单步逻辑。外部传输只用继承的标准输入输出，校验内容快照和获准目录，不监听网络；收到首个实际图形帧后完成握手。启动消息保留 API 1 的单行 JSON，由标准输入输出管道分块读写 UTF-8。握手上限为 256 MiB，与磁盘快照的读取预算一致。普通控制消息仍使用原来的上限。游戏内容仍由 GameRuntime.Restore 重验，单文件 32 MiB、总计 128 MiB 的限制不变。关闭正常发送 stop 并等待退出，超时才终止自己创建的子进程。运行程序集不引用 Editor 或编辑器专用 CordiSharp 插件。
 
 试玩先应用内存文件草稿并捕获不可变 ProjectView，保存来源版本，不写磁盘。文档代次、取消及迟到结果检查保护新文档；面板资源与会话分开释放。EditorPluginScope.OwnAsync 在 UI 线程开始释放 UI 所有者，再异步等待后台清理，不能阻塞 CordiSharp 全局 pump。
 
