@@ -3,7 +3,12 @@ using BoardGame.Runtime;
 namespace BoardGame.Rendering;
 
 [Flags]
-public enum ViewInputOptions { None = 0, SecondaryButton = 1, Wheel = 2, Keyboard = 4, FixedCanvas = 8 }
+public enum ViewInputOptions
+{
+    None = 0, SecondaryButton = 1, Wheel = 2, Keyboard = 4, FixedCanvas = 8,
+    /// <summary>With Keyboard, report modifiers, separate keypad keys, punctuation and extra mouse buttons.</summary>
+    DetailedKeys = 16
+}
 
 public sealed record ApplicationViewDescription(string Title,float Width,float Height,DrawColor Background)
 {

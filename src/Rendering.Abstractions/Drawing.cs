@@ -33,6 +33,8 @@ public sealed record ViewportInput(string Kind,float X=0,float Y=0,string? Key=n
     public long? TextSession {get;init;}
     public string? Text {get;init;}
     public bool Shift {get;init;}
+    public bool Control {get;init;}
+    public bool Alt {get;init;}
 }
 
 /// <summary>Available only during a render callback. Assets contain no device handles.</summary>

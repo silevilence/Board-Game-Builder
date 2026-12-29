@@ -16,6 +16,9 @@ public class PlatformViewport : NativeControlHost, IDisposable
     private nint handle, previous;
     internal WindowsTextInput? TextBridge { get; init; }
     private protected bool RestoreWindowKeyboard { get; init; }
+    private protected bool DetailedKeys { get; init; }
+    private protected static bool ControlPressed => (GetKeyState(0x11) & 0x8000) != 0;
+    private protected static bool AltPressed => (GetKeyState(0x12) & 0x8000) != 0;
     private long focusSequence;
     protected static bool ShiftPressed => (GetKeyState(0x10) & 0x8000) != 0;
     public nint NativeHandle=>handle;
@@ -283,6 +286,23 @@ public class PlatformViewport : NativeControlHost, IDisposable
         }
         catch (Exception e) { Error = e.Message; ReleaseGraphics(); timer.Stop(); Input?.Invoke("error", 0, 0); }
     }
+    // WM_KEY* uses VK_RETURN for both Enter keys. The extended-key bit is stable on release.
+    private int KeyId(nuint w, nint l) =>
+        DetailedKeys && w == 13 && ((long)l & (1L << 24)) != 0 ? 0x1000D : (int)w;
+
+    private void BeginCapture(nint hwnd)
+    {
+        // SetCapture on the current owner can synchronously send WM_CAPTURECHANGED.
+        if (DetailedKeys && GetCapture()==hwnd) return;
+        Focus(); SetFocus(hwnd); SetCapture(hwnd);
+    }
+
+    private void EndCapture(nuint buttons)
+    {
+        // Other buttons can still be held. Releasing the capture then can strand a key outside the HWND.
+        if (!DetailedKeys || (buttons & 0x73) == 0) ReleasePointer();
+    }
+
     private nint ProcessMessage(nint hwnd, uint message, nuint w, nint l)
     {
         if (message==7) focusSequence++;
@@ -303,7 +323,7 @@ public class PlatformViewport : NativeControlHost, IDisposable
         switch (message)
         {
             case 0x201: case 0x203:
-                Focus(); SetFocus(hwnd); SetCapture(hwnd);
+                BeginCapture(hwnd);
                 downX=x; downY=y; clickCandidate=true;
                 var isDouble=lastClick>0 && Environment.TickCount64-lastClick<=GetDoubleClickTime()
                     && Math.Abs(x-clickX)<=GetSystemMetrics(36) && Math.Abs(y-clickY)<=GetSystemMetrics(37);
@@ -312,15 +332,34 @@ public class PlatformViewport : NativeControlHost, IDisposable
             case 0x202:
                 if(clickCandidate && Math.Abs(x-downX)+Math.Abs(y-downY)<=8*Zoom) {lastClick=Environment.TickCount64;clickX=x;clickY=y;}
                 else lastClick=0;
-                clickCandidate=false; Input?.Invoke("up",(x-PanX)/Zoom,(y-PanY)/Zoom); ReleasePointer(); return 0;
+                clickCandidate=false; Input?.Invoke("up",(x-PanX)/Zoom,(y-PanY)/Zoom); EndCapture(w); return 0;
+            case 0x207 or 0x208 or 0x209 or 0x20B or 0x20C or 0x20D when DetailedKeys:
+                bool middle=message<=0x209;
+                int button=middle ? 4 : (int)(w>>16)==1 ? 5 : 6;
+                if (message is 0x208 or 0x20C)
+                {
+                    if (heldKeys.Remove(button,out var name)) KeyChanged?.Invoke(name,false);
+                    EndCapture(w);
+                }
+                else if (TextBridge?.Composing != true)
+                {
+                    BeginCapture(hwnd);
+                    string name=middle ? "mouse-middle" : button==5 ? "mouse-x1" : "mouse-x2";
+                    if (heldKeys.TryAdd(button,name))
+                    {
+                        KeyPressed?.Invoke(name);
+                        KeyChanged?.Invoke(name,true);
+                    }
+                }
+                return middle ? 0 : 1;
             case 0x204: case 0x207:
                 if (FixedCanvas && (message == 0x207 || UsesSecondaryPointer == null)) return 0;
-                Focus(); SetFocus(hwnd); SetCapture(hwnd); lastClick=0; clickCandidate=false;
+                BeginCapture(hwnd); lastClick=0; clickCandidate=false;
                 panning=!FixedCanvas && (message==0x207 || UsesSecondaryPointer?.Invoke((x-PanX)/Zoom,(y-PanY)/Zoom)!=true); lastX=x; lastY=y;
                 Input?.Invoke(panning?"cancel":"right-down",(x-PanX)/Zoom,(y-PanY)/Zoom); return 0;
             case 0x205: case 0x208:
                 if (FixedCanvas && (message == 0x208 || UsesSecondaryPointer == null)) return 0;
-                panning=false; Input?.Invoke("right-up",(x-PanX)/Zoom,(y-PanY)/Zoom); ReleasePointer(); return 0;
+                panning=false; Input?.Invoke("right-up",(x-PanX)/Zoom,(y-PanY)/Zoom); EndCapture(w); return 0;
             case 0x200:
                 if (panning) { autoFit=false; PanX += x-lastX; PanY += y-lastY; lastX=x; lastY=y; }
                 if(Math.Abs(x-downX)+Math.Abs(y-downY)>8*Zoom) clickCandidate=false;
@@ -330,12 +369,14 @@ public class PlatformViewport : NativeControlHost, IDisposable
                 if (ScreenToClient(hwnd, ref client)) Wheel(client.X, client.Y, (short)((ulong)w >> 16));
                 return 0;
             case 0x100: case 0x104:
-                var key=MapKey?.Invoke((int)w,(GetKeyState(0x11)&0x8000)!=0,(GetKeyState(0x12)&0x8000)!=0);
+                if (DetailedKeys && TextBridge?.Composing == true) break;
+                int keyId=KeyId(w,l);
+                var key=MapKey?.Invoke(keyId,ControlPressed,AltPressed);
                 if(key!=null)
                 {
                     if(((long)l & (1L<<30))==0)
                     {
-                        heldKeys[(int)w]=key;
+                        heldKeys[keyId]=key;
                         KeyPressed?.Invoke(key);
                         KeyChanged?.Invoke(key,true);
                     }
@@ -344,8 +385,8 @@ public class PlatformViewport : NativeControlHost, IDisposable
                 break;
             case 0x101: case 0x105:
                 // Ctrl/Alt or a new binding may change MapKey while a key is held.
-                if(!heldKeys.Remove((int)w,out var released))
-                    released=MapKey?.Invoke((int)w,(GetKeyState(0x11)&0x8000)!=0,(GetKeyState(0x12)&0x8000)!=0);
+                if(!heldKeys.Remove(KeyId(w,l),out var released) && !DetailedKeys)
+                    released=MapKey?.Invoke((int)w,ControlPressed,AltPressed);
                 if(released!=null){KeyChanged?.Invoke(released,false);return 0;}break;
             case 0x215:
                 if(releasingCapture) break;

@@ -34,6 +34,15 @@ WindowsDX 为矢量图层和网格纹理选择与 [Skia 平台像素顺序](http
 
 `StartAtCanvasSize` 可请求独立应用窗口按逻辑画布初始化，并限制在当前屏幕工作区内。应用处理 `cancel` 时应清理拖动、按键与临时选择。初次按下和松开分别通过 `key-down`、`key-up` 传递，键名为小写字符串。
 
+## 可选精细按键
+
+应用在 `ApplicationViewDescription.Input` 同时选择 `Keyboard | DetailedKeys` 后，仍从 `ViewportInput` 接收 `key-down` 和 `key-up`。按下时的 `Shift`、`Control`、`Alt` 在配对松开时保持不变。单独按修饰键不生成操作。视口取消或失焦后丢弃持有状态，应用应按来源释放自己的操作。旧应用未选择此选项时仍合并数字键并过滤 Ctrl、Alt 组合。
+
+- 字母用小写英文，主键盘数字用 `0` 至 `9`，功能键用 `f1` 至 `f24`。支持 `insert`、常用 OEM 标点键（按美式布局未按 Shift 时的符号命名，包括等号）及 `oem-102`。文字仍使用系统提交的实际字符。
+- 小键盘上报 `num-0` 至 `num-9`、`num-enter`、`num-multiply`、`num-add`、`num-subtract`、`num-decimal`、`num-divide`。数字锁关闭后，系统送达的导航键仍按导航键处理。
+- 中键与侧键为 `mouse-middle`、`mouse-x1`、`mouse-x2`。启用时中键交给应用，左键和右键仍走指针契约。
+- 系统保留键组合不保证送达。Alt+F4、Alt+空格、Alt+Tab、Alt+Esc 留给系统。输入法组合与已启用的粘贴优先。应用应区分编辑和快捷键上下文，避免同时消费普通字符和提交事件。
+
 ## 视口文本输入
 
 在使用 `Keyboard` 的应用视图上实现 `IApplicationTextInput`。宿主从已发布的展示状态读取 `TextInput`。没有编辑目标时返回 `null`，此时该子窗口只用物理按键。开始编辑时返回 `new TextInputRequest(id, caret)`，其中 `caret` 是逻辑画布上的光标矩形。目标改变时递增 `id`，同一目标内光标移动保持它不变。第三个参数 `AcceptPaste` 默认关闭，开启后只在视口获焦、没有组合且收到粘贴操作时读取最多 64 KiB 的 Unicode 剪贴板。

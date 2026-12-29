@@ -34,8 +34,10 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
         return bound;
     }
     public TextInputRequest? TextInput { get; set; }
+    private bool detailed;
     public ApplicationViewDescription Description => new("Input", 640, 480, DrawColor.Black)
-        { Input = ViewInputOptions.FixedCanvas | ViewInputOptions.Keyboard, PreferredFrameRate = 60 };
+        { Input = ViewInputOptions.FixedCanvas | ViewInputOptions.Keyboard |
+            (detailed ? ViewInputOptions.DetailedKeys : ViewInputOptions.None), PreferredFrameRate = 60 };
     public void Draw(IDraw2D drawing, RenderFrame frame) { }
     public ViewInput? Translate(ViewportInput input) { events.Add(input); return null; }
 
@@ -59,7 +61,9 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
         await using var runtime = await RuntimeHost.StartAsync(new(1, "text", "1",
             [new(definition.Id, definition.Version, definition.Api, RuntimeConfiguration.Empty)]), [definition], []);
         var first = new ApplicationViewport(graphics, runtime);
+        editor.detailed = true;
         var second = new ApplicationViewport(graphics, runtime);
+        editor.detailed = false;
         try
         {
             Check(editor.views.Count == 2 && editor.views.All(v => v.Initial == new CanvasBounds(0, 0, 640, 480)),
@@ -167,6 +171,7 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
             events.Clear();
             Send(8,(nuint)TopLevel.GetTopLevel(first)!.TryGetPlatformHandle()!.Handle);
             Check(events.Count(e=>e.Kind=="focus-lost")==1,"An embedded view deferred focus loss");
+            editor.CheckKeys(first,second);
             await editor.CheckWindowKeyboard(graphics,runtime);
         }
         finally
@@ -178,6 +183,64 @@ internal sealed class TextInputChecks : IApplicationView, IApplicationTextInput
             await Task.WhenAll(first.Shutdown, second.Shutdown);
         }
     }
+
+    private void CheckKeys(ApplicationViewport legacy,ApplicationViewport detail)
+    {
+        nint Send(uint msg,nuint key=0,nint data=0) => SendMessageW(detail.NativeHandle,msg,key,data);
+        Send(7);
+        events.Clear();
+        Check(legacy.MapKey!(0x61,false,false)=="1" && legacy.MapKey(0x41,true,false)==null &&
+            detail.MapKey!(0x73,false,true)==null && detail.MapKey(0x20,false,true)==null,
+            "Legacy input or system shortcut mapping changed");
+        // SetKeyboardState affects the calling thread's queue only. Restore before dispatching any other work.
+        var state=new byte[256];
+        Check(GetKeyboardState(state),"Could not read the probe keyboard state");
+        try
+        {
+            var modifiers=new byte[256];
+            modifiers[16]=modifiers[17]=128;
+            Check(SetKeyboardState(modifiers),"Could not set modifiers");
+            Send(0x100,0x41);
+            Send(0x100,0x41,1<<30);
+            Check(SetKeyboardState(new byte[256]),"Could not release modifiers");
+            Send(0x101,0x41);
+            modifiers[16]=modifiers[17]=0;
+            modifiers[18]=128;
+            Check(SetKeyboardState(modifiers),"Could not set Alt");
+            Send(0x104,0xBC);
+            Send(0x105,0xBC);
+            Check(events is [{Kind:"key-down",Key:"a",Shift:true,Control:true,Alt:false},
+                {Kind:"key-up",Key:"a",Shift:true,Control:true,Alt:false},
+                {Kind:"key-down",Key:",",Alt:true},{Kind:"key-up",Key:",",Alt:true}],
+                "Changed modifiers, symbol or repeated key lost key pairing");
+        }
+        finally {Check(SetKeyboardState(state),"Could not restore keyboard state");}
+
+        events.Clear();
+        Send(0x100,0x31); Send(0x100,0x61); Send(0x101,0x61); Send(0x101,0x31);
+        Send(0x100,13); Send(0x100,13,1<<24); Send(0x101,13); Send(0x101,13,1<<24);
+        Check(events.Select(e=>e.Key).SequenceEqual(["1","num-1","num-1","1","enter","num-enter","enter","num-enter"]),
+            "Keypad keys collided");
+        events.Clear();
+        Send(0x207,16); Send(0x208);
+        Check(Send(0x20B,0x10020)==1 && Send(0x20B,0x20060)==1 &&
+            Send(0x20C,0x10040)==1 && Send(0x20C,0x20000)==1,"Side buttons not handled");
+        Check(events.Where(e=>e.Key!=null).Select(e=>e.Key).SequenceEqual(
+            ["mouse-middle","mouse-middle","mouse-x1","mouse-x2","mouse-x1","mouse-x2"]),
+            "Extra mouse keys not paired: "+string.Join(" ",events.Select(e=>e.Kind+"/"+e.Key)));
+        events.Clear();
+        TextInput=new(26,new(10,10,1,18));
+        Send(7); Send(0x10D); Send(0x100,0x41); Send(0x101,0x41); Send(0x100,13); Send(0x101,13); Send(0x10E);
+        Check(events is [{Kind:"text-edit"},{Kind:"text-end"}],"Detailed keys stole composition");
+        events.Clear();
+        TextInput=null;
+        Send(0x100,0x44); Send(8); Send(0x101,0x44);
+        Check(events.Count(e=>e.Key=="d")==1 && events.Any(e=>e.Kind=="cancel"),
+            "Released a stale key after focus loss");
+    }
+
+    [DllImport("user32.dll")] private static extern bool GetKeyboardState([Out] byte[] keys);
+    [DllImport("user32.dll")] private static extern bool SetKeyboardState(byte[] keys);
 
     private async Task CheckWindowKeyboard(GraphicsConfiguration graphics,RuntimeHost runtime)
     {

@@ -13,6 +13,7 @@ internal sealed partial class WindowsTextInput(Func<TextInputRequest?> requested
     private float zoom = 1, offsetX, offsetY;
     private (int X, int Y, int Bottom)? anchor;
     public long? Session => current?.Id;
+    public bool Composing => composing;
     public void NotifyFocusLost() => submit(new("focus-lost"));
 
     public void Attach(nint handle)
